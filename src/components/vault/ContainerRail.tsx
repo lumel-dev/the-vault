@@ -65,6 +65,7 @@ function Row({
           active ? "bg-card font-semibold shadow-[0_1px_3px_rgb(28_27_25/16%)]" : "text-foreground/80 hover:bg-card/60 hover:text-foreground",
           dragging && droppable && "border-dashed border-marker/30",
           isOver && "border-solid border-marker bg-tape on-tape",
+          active && onEdit && "max-md:pr-9",
         )}
       >
         {icon}
@@ -78,12 +79,16 @@ function Row({
           <span className="text-muted-foreground">{count}</span>
         </span>
       </button>
+      {/* En el celular no hay "pasar el mouse": el lápiz aparece en el contenedor elegido, como en los stickers. */}
       {onEdit && (
         <button
           type="button"
           onClick={onEdit}
           aria-label={t.rail.editContainer(label)}
-          className="absolute top-1/2 right-1.5 hidden size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground opacity-0 transition hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 md:grid"
+          className={cn(
+            "absolute top-1/2 right-1.5 size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground transition hover:bg-background hover:text-foreground md:grid md:opacity-0 md:group-hover/row:opacity-100 md:focus-visible:opacity-100",
+            active ? "grid" : "hidden",
+          )}
         >
           <Pencil className="size-3.5" />
         </button>

@@ -17,6 +17,7 @@ import type { Messages } from "@/lib/i18n";
 import { cleanAttributes } from "@/lib/item-types";
 import type { VaultItem, VaultShelf, VaultStickerRow } from "@/lib/queries";
 import { EXTERNAL_ID, itemSchema, shelfSchema, stickerSchema } from "@/lib/schemas";
+import type { SagaCatalog } from "@/lib/sagas";
 import { siblingIndex } from "@/lib/siblings";
 import type { Op } from "./ops";
 
@@ -26,9 +27,12 @@ export interface VaultData {
   stickers: VaultStickerRow[];
 }
 
-/** Los cambios en orden, y después las cuentas de cada contenedor y sticker. */
-export function applyOps(data: VaultData, ops: Op[]): VaultData & { unshelved: number } {
-  return withCounts(ops.reduce(applyOp, data));
+/**
+ * Los cambios en orden, y después las cuentas de cada contenedor y sticker. Con `sagas`, una
+ * película llega al lado de las otras de su saga, como en el server.
+ */
+export function applyOps(data: VaultData, ops: Op[], sagas?: SagaCatalog): VaultData & { unshelved: number } {
+  return withCounts(ops.reduce((d, op) => applyOp(d, op, sagas), data));
 }
 
 export function withCounts(data: VaultData): VaultData & { unshelved: number } {
@@ -84,11 +88,11 @@ function isIn(item: VaultItem, shelfId: string | null, known: Set<string>) {
 }
 
 /** Lo que llega a un lugar: a un mueble, al final (o al lado de sus hermanas); a "Sin ubicar", primero. */
-function arrive(list: VaultItem[], item: VaultItem, known: Set<string>): VaultItem[] {
+function arrive(list: VaultItem[], item: VaultItem, known: Set<string>, sagas?: SagaCatalog): VaultItem[] {
   const rest = list.filter((i) => i.id !== item.id);
   if (!item.shelfId) return [item, ...rest];
   const inside = rest.filter((i) => isIn(i, item.shelfId, known));
-  const index = siblingIndex(inside, item.externalId, item.attributes.season) ?? inside.length;
+  const index = siblingIndex(inside, item, sagas) ?? inside.length;
   const at = insertionPoint(rest, inside, index, rest.length);
   return [...rest.slice(0, at), item, ...rest.slice(at)];
 }
@@ -97,7 +101,7 @@ function knownShelf(data: VaultData, shelfId: string | null | undefined): string
   return shelfId && data.shelves.some((s) => s.id === shelfId) ? shelfId : null;
 }
 
-export function applyOp(data: VaultData, op: Op): VaultData {
+export function applyOp(data: VaultData, op: Op, sagas?: SagaCatalog): VaultData {
   const known = new Set(data.shelves.map((s) => s.id));
   switch (op.kind) {
     case "createItem": {
@@ -116,7 +120,7 @@ export function applyOp(data: VaultData, op: Op): VaultData {
         // Todavía sin número: lo da el server al guardarlo (`inventoryLabel` muestra "—").
         inventoryNumber: 0,
       };
-      return { ...data, items: arrive(data.items, item, known) };
+      return { ...data, items: arrive(data.items, item, known, sagas) };
     }
 
     case "updateItem": {
@@ -145,7 +149,7 @@ export function applyOp(data: VaultData, op: Op): VaultData {
             }
           : {};
       const item: VaultItem = { ...current, ...next, stickerId: sticker.id, shelfId, translations };
-      if (current.shelfId !== shelfId) return { ...data, items: arrive(data.items, item, known) };
+      if (current.shelfId !== shelfId) return { ...data, items: arrive(data.items, item, known, sagas) };
       return { ...data, items: data.items.map((i) => (i.id === op.id ? item : i)) };
     }
 

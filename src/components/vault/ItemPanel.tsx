@@ -6,8 +6,10 @@ import { inventoryLabel } from "@/lib/containers";
 import { typeDef } from "@/lib/item-types";
 import type { VaultItem } from "@/lib/queries";
 import { useI18n } from "@/lib/i18n/client";
+import { sagaOf } from "@/lib/sagas";
 import type { Whereabouts } from "@/lib/where";
 import { Cover } from "./Cover";
+import { SagaCheck } from "./SagaCheck";
 import { SeasonsCheck } from "./SeasonsCheck";
 import { useSeries } from "./SeriesContext";
 import { Sticker } from "./Sticker";
@@ -36,6 +38,10 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
   const { t } = useI18n();
   const sticker = useStickers().of(item);
   const series = useSeries();
+  const saga = item.type === "movie" ? sagaOf(item.externalId, series.sagas) : null;
+  const ownedMovies = new Set(
+    saga ? collection.filter((i) => i.type === "movie" && i.externalId && series.sagas.movies[i.externalId] === saga.id).map((i) => i.externalId!) : [],
+  );
   const facts: [string, string][] = [];
   if (def.brandModel) {
     if (item.brand) facts.push([t.panel.brand, item.brand]);
@@ -89,6 +95,8 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
         <SeasonsCheck tvId={tvId} owned={owned} known={series.seasons[item.externalId!]} />
       ) : item.type === "series" ? (
         <p className="mt-4 text-xs text-muted-foreground">{t.panel.linkSeries}</p>
+      ) : saga ? (
+        <SagaCheck saga={saga.saga} owned={ownedMovies} current={item.externalId!} />
       ) : null}
 
       {item.description && <p className="mt-4 line-clamp-6 text-sm leading-relaxed text-muted-foreground">{item.description}</p>}

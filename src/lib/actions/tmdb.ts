@@ -31,7 +31,7 @@ export async function tvSeasonsAction(tvId: number): Promise<ActionResult<{ post
   return run((locale) => tvSeasons(id, locale));
 }
 
-export async function movieDetailsAction(movieId: number): Promise<ActionResult<{ director: string | null; genre: string | null }>> {
+export async function movieDetailsAction(movieId: number): Promise<ActionResult<{ director: string | null; genre: string | null; sagaId: string | null }>> {
   const id = z.number().int().positive().parse(movieId);
   return run((locale) => movieDetails(id, locale));
 }

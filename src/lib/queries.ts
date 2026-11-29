@@ -1,8 +1,9 @@
 import "server-only";
 
-import { and, asc, eq, isNull, like, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, isNotNull, like, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { items, seriesSeasons, shelves, stickers } from "@/lib/db/schema";
+import { items, movieSagas, sagas, seriesSeasons, shelves, stickers } from "@/lib/db/schema";
+import type { SagaCatalog } from "@/lib/sagas";
 import type { SeriesSeasons } from "@/lib/seasons";
 import { defaultStickers } from "@/lib/stickers";
 
@@ -50,6 +51,32 @@ export function userSeriesIds(userId: string) {
     .selectDistinct({ externalId: items.externalId })
     .from(items)
     .where(and(eq(items.userId, userId), eq(items.type, "series"), eq(items.externalSource, "tmdb"), like(items.externalId, "tv:%")));
+}
+
+/** Las películas del usuario vinculadas a TMDB: las que pueden ser de una saga. */
+export function userMovieIds(userId: string) {
+  return db
+    .selectDistinct({ externalId: items.externalId })
+    .from(items)
+    .where(and(eq(items.userId, userId), eq(items.type, "movie"), eq(items.externalSource, "tmdb"), like(items.externalId, "movie:%")));
+}
+
+/**
+ * Las sagas de las películas de la colección (ver `movie_sagas` y `sagas`). `also` suma una
+ * película que todavía no está guardada (la que se está cargando).
+ */
+export async function listSagas(userId: string, also?: string | null): Promise<SagaCatalog> {
+  const mine = inArray(movieSagas.externalId, userMovieIds(userId));
+  const movies = await db
+    .select({ externalId: movieSagas.externalId, sagaId: movieSagas.sagaId })
+    .from(movieSagas)
+    .where(and(also ? or(mine, eq(movieSagas.externalId, also)) : mine, isNotNull(movieSagas.sagaId)));
+  const ids = [...new Set(movies.map((m) => m.sagaId!))];
+  const rows = ids.length ? await db.select({ id: sagas.id, name: sagas.name, parts: sagas.parts }).from(sagas).where(inArray(sagas.id, ids)) : [];
+  return {
+    movies: Object.fromEntries(movies.map((m) => [m.externalId, String(m.sagaId)])),
+    sagas: Object.fromEntries(rows.map((r) => [String(r.id), { name: r.name, parts: r.parts }])),
+  };
 }
 
 /** Las temporadas que se saben de las series de la colección (ver `series_seasons`). */

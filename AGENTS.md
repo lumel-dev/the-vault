@@ -220,6 +220,10 @@ pantallas del chofer de erp-base (fase 17.5).
 - Se generan con `pnpm db:generate` y se commitean en `drizzle/`. **No se usa `db:push`.**
 - Corren solas al arrancar el server de producción (`src/instrumentation.ts`).
   `outputFileTracingIncludes` mete `drizzle/` en el bundle standalone.
+- Si la base no atiende (`isConnectionError`, `src/lib/db/retry.ts`), se reintenta un minuto con
+  esperas crecientes; un error de SQL sale enseguida. Si igual falla, `register()` hace
+  `process.exit(1)`: Next, cuando `register()` tira, deja el proceso vivo respondiendo 500 a todo
+  lo dinámico (y sirviendo `public/`), y así quedó The Vault caído días después de un reinicio.
 - Agregar una columna `NOT NULL` a una tabla con datos va en pasos dentro de la migración
   (nullable, backfill, `SET NOT NULL`), como `0002_contenedores_e_inventario.sql`.
 - SQL que Drizzle no sabe generar (extensiones, funciones) va en una migración custom:

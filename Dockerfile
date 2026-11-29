@@ -36,4 +36,11 @@ USER nextjs
 
 EXPOSE 3000
 
+# Coolify no da por bueno un deploy hasta que esto pasa, y marca el contenedor como "unhealthy" si
+# después deja de pasar. `/api/health` no toca la base, pero da 500 si el server no terminó de
+# arrancar (migraciones). El start-period cubre el minuto que esperan las migraciones a la base.
+# Con `node` y `fetch` porque la imagen no trae curl.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
 CMD ["node", "server.js"]

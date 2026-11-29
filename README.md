@@ -116,7 +116,10 @@ Corre en un VPS con Coolify, a partir del `Dockerfile`, junto a un Postgres en e
 merge a `main` se despliega solo.
 
 El monitor externo (UptimeRobot) pega a `/api/health`, que responde `ok` sin pedir login ni
-tocar la base: avisa si el proceso se cae, no si se cae la base.
+tocar la base: avisa si el proceso se cae, no si se cae la base. El `HEALTHCHECK` del `Dockerfile`
+usa la misma ruta: Coolify espera a que dé bien antes de pasar el tráfico a un deploy nuevo y
+marca el contenedor como *unhealthy* si después deja de responder. Dejá apagado el healthcheck de
+la pantalla de Coolify, así manda el del `Dockerfile`, que queda versionado.
 
 **Las migraciones corren al arrancar el contenedor** (`src/instrumentation.ts`): si una falla, el
 server no levanta y Coolify mantiene la versión anterior. El usuario de la base tiene que ser

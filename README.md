@@ -153,6 +153,9 @@ dueño de la base, porque la primera migración crea las extensiones `pg_trgm` y
   entra su dueño.
 - **Un cambio en `schema.ts` necesita su migración** (`pnpm db:generate`) en el mismo PR: el
   deploy aplica lo que hay en `drizzle/`, no el schema.
+- **Si la base no responde al arrancar, el server espera hasta un minuto y después se cae**
+  (sale con código 1 y Docker lo vuelve a levantar). Pasa después de un reinicio del VPS, cuando
+  Postgres tarda más que la app: en los logs se ve `[migraciones] la base no responde`.
 
 Las convenciones del código y el porqué de cada decisión están en [AGENTS.md](AGENTS.md). El
 sistema visual está en [DESIGN.md](DESIGN.md).

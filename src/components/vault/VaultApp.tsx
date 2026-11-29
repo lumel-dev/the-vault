@@ -14,7 +14,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { CloudOff, CloudUpload, Plus, Search, X } from "lucide-react";
+import { CloudOff, CloudUpload, Moon, Plus, Search, Sun, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
@@ -28,10 +28,13 @@ import type { VaultItem, VaultShelf } from "@/lib/queries";
 import { search } from "@/lib/search";
 import { isSortKey, SORT_KEYS, sortItems, type SortKey } from "@/lib/sort";
 import { completeTranslations } from "@/lib/actions/items";
+import { refreshSeriesSeasons } from "@/lib/actions/series";
 import { setLocaleAction } from "@/lib/actions/auth";
 import { LOCALES, type Locale, type Messages } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { localize } from "@/lib/localized";
+import type { SeriesSeasons } from "@/lib/seasons";
+import { currentTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { shelfSpots, whereabouts, whereLabel } from "@/lib/where";
 import { ContainerDialog, type ContainerDialogMode } from "./ContainerDialog";
@@ -42,6 +45,7 @@ import { ItemDialog, type ItemDialogMode } from "./ItemDialog";
 import { ItemPanel } from "./ItemPanel";
 import { Sticker } from "./Sticker";
 import { StickerDialog, type StickerDialogMode } from "./StickerDialog";
+import { SeriesProvider } from "./SeriesContext";
 import { StickersProvider, useStickers, type StickerWithCount } from "./StickersContext";
 import { useVaultStore, VaultStoreProvider, type SyncStatus } from "./VaultStore";
 
@@ -68,6 +72,8 @@ interface Props {
   items: VaultItem[];
   stickers: StickerWithCount[];
   shelves: VaultShelf[];
+  /** Las temporadas de cada serie según TMDB (`series_seasons`): para saber cuáles están completas. */
+  seriesSeasons: SeriesSeasons;
   filters: Filters;
   tmdbEnabled: boolean;
   userName: string;
@@ -138,7 +144,7 @@ const collision: CollisionDetection = (args) => {
   return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => !String(c.id).startsWith(DROP_PREFIX)) });
 };
 
-export function VaultApp({ userId, renderedAt, items: serverItems, stickers: serverStickers, shelves: serverShelves, filters, tmdbEnabled, userName, logout }: Props) {
+export function VaultApp({ userId, renderedAt, items: serverItems, stickers: serverStickers, shelves: serverShelves, seriesSeasons, filters, tmdbEnabled, userName, logout }: Props) {
   // La colección con los cambios que todavía no confirmó el server: todo se ve al instante, haya
   // señal o no, y cada cambio pasa por `mutate` (la cola de `src/lib/offline/`).
   const store = useVaultStore({ userId, renderedAt, items: serverItems, shelves: serverShelves, stickers: serverStickers });
@@ -166,6 +172,26 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
     })();
   }, [needsTranslations, tmdbEnabled]);
 
+  // Las temporadas de cada serie se consultan en TMDB en segundo plano: al abrir (el server decide
+  // cuáles hace falta volver a consultar) y cuando aparece una serie que todavía no se conoce.
+  const refreshingSeries = useRef(false);
+  const unknownSeries = [...new Set(items.filter((i) => i.type === "series" && i.externalId?.startsWith("tv:") && !seriesSeasons[i.externalId]).map((i) => i.externalId))].sort().join();
+  useEffect(() => {
+    if (!tmdbEnabled || refreshingSeries.current || !navigator.onLine) return;
+    refreshingSeries.current = true;
+    void (async () => {
+      try {
+        for (let round = 0; round < 50; round++) {
+          const res = await refreshSeriesSeasons();
+          if (!res.ok || res.data.remaining === 0 || res.data.done === 0) break;
+        }
+      } catch {
+        // Sin señal: se consulta la próxima vez.
+      }
+      refreshingSeries.current = false;
+    })();
+  }, [unknownSeries, tmdbEnabled]);
+
   const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia("(max-width: 767px)").matches, () => false);
   const storedView = useSyncExternalStore(subscribeView, readView, () => "grilla" as View);
   const [urlView, setUrlView] = useState<View | null>(filters.view);
@@ -183,6 +209,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   const [focus, setFocus] = useState(filters.shelf);
   const [sort, setSort] = useState<SortKey>(isSortKey(filters.sort) ? filters.sort : DEFAULT_SORT);
   const density = useSyncExternalStore(subscribeDensity, readDensity, () => "covers" as Density);
+  const theme = useSyncExternalStore<Theme>(subscribeTheme, currentTheme, () => "light");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [itemDialog, setItemDialog] = useState<ItemDialogMode | null>(null);
   const [containerDialog, setContainerDialog] = useState<ContainerDialogMode | null>(null);
@@ -388,6 +415,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   return (
     <VaultStoreProvider store={store}>
     <StickersProvider stickers={stickers}>
+    <SeriesProvider items={items} seasons={seriesSeasons}>
     <DndContext
       id="vault-dnd"
       sensors={sensors}
@@ -450,6 +478,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                   onSelect={setSelectedId}
                   onSelectContainer={(id) => setFocus(id ?? "none")}
                   onPlace={place}
+                  theme={theme}
                 />
                 {matchList.length > 0 && !selected && (
                   <MatchStrip items={matchList} all={visibleItems} shelves={shelves} selectedId={selectedId} onPick={setSelectedId} />
@@ -528,6 +557,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
         }}
       />
     </DndContext>
+    </SeriesProvider>
     </StickersProvider>
     </VaultStoreProvider>
   );
@@ -603,7 +633,7 @@ function TopBar({
               type="button"
               aria-selected={view === v}
               onClick={() => onView(v)}
-              className={cn("px-3.5 transition-colors", view === v ? "bg-marker text-white" : "bg-card/50 text-marker hover:bg-card")}
+              className={cn("px-3.5 transition-colors", view === v ? "bg-marker text-on-marker" : "bg-card/50 text-marker hover:bg-card")}
             >
               {v === "mueble" ? t.top.viewShelves : t.top.viewGrid}
             </button>
@@ -619,6 +649,7 @@ function TopBar({
         <div className="order-2 ml-auto flex items-center gap-2 md:order-6 md:ml-0">
           <SyncBadge status={sync} />
           <span className="hidden text-sm text-marker/80 md:inline">{userName}</span>
+          <ThemeSwitch />
           <LocaleSwitch />
           {logout}
         </div>
@@ -668,7 +699,7 @@ function MatchStrip({ items, all, shelves, selectedId, onPick }: { items: VaultI
             <button
               type="button"
               onClick={() => onPick(i.id)}
-              className={cn("flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted", selectedId === i.id && "bg-tape")}
+              className={cn("flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted", selectedId === i.id && "bg-tape on-tape")}
             >
               <Sticker color={of(i).color} className="size-2.5" />
               <span className="min-w-0 flex-1">
@@ -885,7 +916,7 @@ function DensitySwitch({ density, onDensity }: { density: Density; onDensity: (d
           role="radio"
           aria-checked={density === d}
           onClick={() => onDensity(d)}
-          className={cn("px-2.5 transition-colors", density === d ? "bg-marker text-white" : "bg-card/50 text-marker hover:bg-card")}
+          className={cn("px-2.5 transition-colors", density === d ? "bg-marker text-on-marker" : "bg-card/50 text-marker hover:bg-card")}
         >
           {t.grid.densities[d]}
         </button>
@@ -969,6 +1000,24 @@ function SceneLoading() {
  * ES / EN. Se guarda en la cuenta: cambia la interfaz y los títulos, sinopsis, géneros y tapas de lo
  * que vino de TMDB, sin volver a pedir nada (los dos idiomas ya están guardados).
  */
+/** Claro u oscuro: un solo botón que pasa al otro. En el server se dibuja vacío (no sabe el tema). */
+function ThemeSwitch() {
+  const { t } = useI18n();
+  const theme = useSyncExternalStore<Theme | null>(subscribeTheme, currentTheme, () => null);
+  const label = theme === "dark" ? t.theme.toLight : t.theme.toDark;
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+      aria-label={label}
+      title={label}
+      className="grid size-9 place-items-center rounded-md text-marker/80 transition hover:bg-marker/10 hover:text-marker"
+    >
+      {theme === "dark" ? <Sun className="size-4" /> : theme === "light" ? <Moon className="size-4" /> : null}
+    </button>
+  );
+}
+
 function LocaleSwitch() {
   const { locale, t } = useI18n();
   const [pending, startTransition] = useTransition();
@@ -993,7 +1042,7 @@ function LocaleSwitch() {
               }
             })
           }
-          className={cn("px-2 uppercase transition-colors", locale === l ? "bg-marker text-white" : "bg-card/50 text-marker hover:bg-card")}
+          className={cn("px-2 uppercase transition-colors", locale === l ? "bg-marker text-on-marker" : "bg-card/50 text-marker hover:bg-card")}
         >
           {l}
         </button>

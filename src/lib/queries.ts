@@ -1,8 +1,9 @@
 import "server-only";
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { items, shelves, stickers } from "@/lib/db/schema";
+import { items, seriesSeasons, shelves, stickers } from "@/lib/db/schema";
+import type { SeriesSeasons } from "@/lib/seasons";
 import { defaultStickers } from "@/lib/stickers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,6 +43,23 @@ export async function listItems(userId: string) {
 }
 
 export type VaultItem = Awaited<ReturnType<typeof listItems>>[number];
+
+/** Las series del usuario vinculadas a TMDB: las que pueden estar completas o no. */
+export function userSeriesIds(userId: string) {
+  return db
+    .selectDistinct({ externalId: items.externalId })
+    .from(items)
+    .where(and(eq(items.userId, userId), eq(items.type, "series"), eq(items.externalSource, "tmdb"), like(items.externalId, "tv:%")));
+}
+
+/** Las temporadas que se saben de las series de la colección (ver `series_seasons`). */
+export async function listSeriesSeasons(userId: string): Promise<SeriesSeasons> {
+  const rows = await db
+    .select({ externalId: seriesSeasons.externalId, seasons: seriesSeasons.seasons })
+    .from(seriesSeasons)
+    .where(sql`${seriesSeasons.externalId} in (${userSeriesIds(userId)})`);
+  return Object.fromEntries(rows.map((r) => [r.externalId, r.seasons]));
+}
 
 export async function listShelves(userId: string) {
   const counts = db

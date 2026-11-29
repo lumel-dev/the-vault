@@ -22,6 +22,16 @@ const en: Messages = {
     es: "Español",
     en: "English",
   },
+  theme: {
+    toDark: "Switch to dark",
+    toLight: "Switch to light",
+  },
+  series: {
+    complete: "Complete",
+    completeAria: "complete series",
+    progress: (have: number, total: number) => `${have}/${total}`,
+    progressAria: (have: number, total: number) => `you have ${have} of ${total} seasons`,
+  },
   auth: {
     name: "Name",
     email: "Email",

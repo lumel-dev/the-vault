@@ -4,6 +4,7 @@ import { RegisterServiceWorker } from "@/components/pwa/RegisterServiceWorker";
 import { Toaster } from "@/components/ui/sonner";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getMessages } from "@/lib/i18n/server";
+import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // Archivo para la interfaz; el fibrón (Permanent Marker) sólo para rótulos, el logo y lo marcado.
@@ -21,14 +22,19 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+// El del claro; el script del tema lo cambia por el cartón oscuro si toca.
 export const viewport: Viewport = {
-  themeColor: "#c4935c",
+  themeColor: THEME_COLOR.light,
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { locale } = await getMessages();
   return (
-    <html lang={locale} className={`${sans.variable} ${marker.variable}`}>
+    // `data-theme` lo pone el script antes de hidratar: React no tiene que quejarse por eso.
+    <html lang={locale} className={`${sans.variable} ${marker.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-dvh font-sans">
         <I18nProvider locale={locale}>
           {children}

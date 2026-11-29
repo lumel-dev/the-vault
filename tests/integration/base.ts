@@ -67,7 +67,7 @@ if (hayBase) {
 }
 
 export async function limpiar() {
-  await db.execute(sql`truncate table items, shelves, users cascade`);
+  await db.execute(sql`truncate table items, shelves, users, series_seasons cascade`);
 }
 
 export async function crearUsuario(email: string): Promise<string> {

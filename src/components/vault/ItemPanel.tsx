@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n/client";
 import type { Whereabouts } from "@/lib/where";
 import { Cover } from "./Cover";
 import { SeasonsCheck } from "./SeasonsCheck";
+import { useSeries } from "./SeriesContext";
 import { Sticker } from "./Sticker";
 import { useStickers } from "./StickersContext";
 
@@ -34,6 +35,7 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
   const def = typeDef(item.type);
   const { t } = useI18n();
   const sticker = useStickers().of(item);
+  const series = useSeries();
   const facts: [string, string][] = [];
   if (def.brandModel) {
     if (item.brand) facts.push([t.panel.brand, item.brand]);
@@ -84,7 +86,7 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
       )}
 
       {tvId ? (
-        <SeasonsCheck tvId={tvId} owned={owned} />
+        <SeasonsCheck tvId={tvId} owned={owned} known={series.seasons[item.externalId!]} />
       ) : item.type === "series" ? (
         <p className="mt-4 text-xs text-muted-foreground">{t.panel.linkSeries}</p>
       ) : null}

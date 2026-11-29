@@ -27,6 +27,16 @@ const es = {
     es: "Español",
     en: "English",
   },
+  theme: {
+    toDark: "Pasar a oscuro",
+    toLight: "Pasar a claro",
+  },
+  series: {
+    complete: "Completa",
+    completeAria: "serie completa",
+    progress: (have: number, total: number) => `${have}/${total}`,
+    progressAria: (have: number, total: number) => `tenés ${have} de ${total} temporadas`,
+  },
   auth: {
     name: "Nombre",
     email: "Email",

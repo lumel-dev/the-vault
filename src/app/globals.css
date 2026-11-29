@@ -6,6 +6,9 @@
  * dos dialectos: `data-state="open"` (Radix) y `data-open` (Base UI, que es lo que usamos).
  * Un componente copiado de un shadcn de Radix compila igual y falla en runtime si falta el
  * dialecto que le toca. */
+/* `dark:` sigue al tema elegido en la app (`data-theme`), no sólo al del sistema. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @custom-variant data-open {
   &:where([data-state="open"]),
   &:where([data-open]:not([data-open="false"])) {
@@ -67,7 +70,8 @@
 }
 
 /* Mundo "Mudanza": cemento claro, cartón kraft, cinta de papel y fibrón. Claro porque se usa en
- * casa frente al mueble y afuera, con el celular a plena luz. */
+ * casa frente al mueble y afuera, con el celular a plena luz. El oscuro es la misma mudanza de
+ * noche (ver `:root[data-theme="dark"]` más abajo). */
 @theme inline {
   --font-sans: var(--font-sans-app);
   --font-marker: var(--font-marker-app);
@@ -98,6 +102,8 @@
   --color-tape: var(--tape);
   --color-marker: var(--marker);
   --color-marker-red: var(--marker-red);
+  --color-on-marker: var(--on-marker);
+  --color-tape-ink: var(--tape-ink);
   --color-sticker-movie: #e2412f;
   --color-sticker-series: #2f6fd6;
   --color-sticker-book: #3aa35a;
@@ -122,6 +128,10 @@
   --tape: #e8dcb4;
   --marker: #1c1b19;
   --marker-red: #c4321f;
+  /* Lo que se escribe sobre el fibrón (el botón negro) y sobre la cinta: no siguen a `--marker`,
+   * que en el oscuro pasa a ser tiza clara. */
+  --on-marker: #ffffff;
+  --tape-ink: #1c1b19;
 
   --background: var(--concrete);
   --foreground: var(--marker);
@@ -130,7 +140,7 @@
   --popover: #ffffff;
   --popover-foreground: var(--marker);
   --primary: var(--marker);
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--on-marker);
   --secondary: #e2e1dc;
   --secondary-foreground: var(--marker);
   --muted: #e4e3de;
@@ -141,6 +151,35 @@
   --border: rgb(28 27 25 / 14%);
   --input: rgb(28 27 25 / 28%);
   --ring: rgb(28 27 25 / 55%);
+}
+
+
+/* La mudanza de noche: el mismo garage con la luz baja. El cemento y el papel se oscurecen, la
+ * tinta pasa a ser tiza clara (y el botón "de fibrón" se invierte), el cartón se apaga y la cinta
+ * queda como es, escrita en negro: sigue siendo lo más claro de la pantalla, como un rótulo bajo
+ * una lámpara. Se elige con `data-theme` en <html> (lo pone el script de `layout.tsx`); sin
+ * elección, sigue al sistema. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --concrete: #1c1d1b;
+  --paper: #232421;
+  --kraft: #6c5034;
+  --kraft-dark: #3f2e1d;
+  --tape: #d8cba0;
+  --marker: #ebe9e2;
+  --marker-red: #e04a35;
+  --on-marker: #1c1b19;
+
+  --card: #2b2c29;
+  --popover: #2b2c29;
+  --secondary: #363733;
+  --muted: #31322e;
+  --muted-foreground: #a3a199;
+  --accent: #363733;
+  --border: rgb(235 233 226 / 13%);
+  --input: rgb(235 233 226 / 24%);
+  --ring: rgb(235 233 226 / 50%);
 }
 
 @layer base {
@@ -172,7 +211,7 @@
   }
   ::selection {
     background: var(--tape);
-    color: var(--marker);
+    color: var(--tape-ink);
   }
   input,
   textarea {
@@ -182,7 +221,7 @@
     outline-color: var(--marker);
   }
   html {
-    scrollbar-color: rgb(28 27 25 / 35%) transparent;
+    scrollbar-color: color-mix(in srgb, var(--marker) 35%, transparent) transparent;
   }
 }
 
@@ -195,10 +234,21 @@
   }
 }
 
+/* Lo que va sobre cinta se escribe en negro en los dos temas: la tinta, el texto secundario y los
+ * bordes "de fibrón" de adentro vuelven a los del claro. */
+@utility on-tape {
+  color: var(--tape-ink);
+  --foreground: var(--tape-ink);
+  --marker: var(--tape-ink);
+  --muted-foreground: #57554f;
+}
+
 /* La cinta de papel: el rótulo de cada contenedor, escrito con fibrón. */
 @utility tape {
   background: var(--tape);
-  color: var(--marker);
+  color: var(--tape-ink);
+  --foreground: var(--tape-ink);
+  --marker: var(--tape-ink);
   font-family: var(--font-marker);
   clip-path: polygon(0.4% 6%, 99.6% 0%, 98.8% 50%, 100% 96%, 0% 100%, 1.2% 50%);
 }

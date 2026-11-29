@@ -4,7 +4,7 @@ import { VaultApp, type View } from "@/components/vault/VaultApp";
 import { logoutAction } from "@/lib/actions/auth";
 import { auth } from "@/lib/auth/auth";
 import { isItemType } from "@/lib/item-types";
-import { isUuid, listItems, listShelves, listStickers } from "@/lib/queries";
+import { isUuid, listItems, listSeriesSeasons, listShelves, listStickers } from "@/lib/queries";
 import { tmdbEnabled } from "@/lib/tmdb";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -37,7 +37,7 @@ export default async function VaultPage({ searchParams }: { searchParams: Search
   const renderedAt = stamp();
   // Los stickers primero: si la cuenta no tiene, se crean los de fábrica.
   const stickers = await listStickers(userId);
-  const [items, shelfData] = await Promise.all([listItems(userId), listShelves(userId)]);
+  const [items, shelfData, seriesSeasons] = await Promise.all([listItems(userId), listShelves(userId), listSeriesSeasons(userId)]);
 
   return (
     <VaultApp
@@ -46,6 +46,7 @@ export default async function VaultPage({ searchParams }: { searchParams: Search
       items={items}
       stickers={stickers}
       shelves={shelfData.shelves}
+      seriesSeasons={seriesSeasons}
       filters={{ q, type, shelf, view, sort: one(sp.orden) }}
       tmdbEnabled={tmdbEnabled()}
       userName={session.user.name ?? ""}

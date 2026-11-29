@@ -466,6 +466,17 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
 
           <main className="relative min-h-0 min-w-0">
             {view === "mueble" ? (
+              <>
+              {/* En el celular el orden va arriba del 3D: abajo quedaba fuera de la pantalla, y
+                  deslizar sobre el 3D gira la cámara en vez de bajar la página. */}
+              <ArrangeControl
+                className="flex justify-start px-4 pb-2 md:hidden"
+                sort={sort}
+                onSort={setSort}
+                target={focus === "all" ? undefined : focus === "none" ? null : focus}
+                targetName={focus === "none" ? t.where.unplaced : shelves.find((s) => s.id === focus)?.name}
+                onArrange={arrange}
+              />
               <div className="relative h-[68dvh] md:h-full">
                 <VaultScene
                   shelves={shelves}
@@ -486,6 +497,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                 {matches && matchList.length === 0 && <NoMatch q={q} onClear={() => (setQ(""), setType("all"))} />}
                 {total === 0 && <EmptyVault onAdd={() => setItemDialog({ kind: "create", shelfId: null })} onContainer={() => setContainerDialog({ kind: "create" })} />}
                 <ArrangeControl
+                  className="absolute right-3 bottom-3 hidden rounded-lg bg-card/95 p-2 shadow-[0_10px_30px_-12px_rgb(28_27_25/55%)] md:flex"
                   sort={sort}
                   onSort={setSort}
                   target={focus === "all" ? undefined : focus === "none" ? null : focus}
@@ -494,6 +506,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                 />
                 <p className="pointer-events-none absolute bottom-3 left-4 hidden text-xs text-muted-foreground md:block">{t.scene.hint}</p>
               </div>
+              </>
             ) : (
               <GridView
                 items={gridItems}
@@ -956,12 +969,14 @@ function SortSelect({ sort, onSort }: { sort: SortKey; onSort: (s: SortKey) => v
  * propio, ofrece acomodarlo así, como se ordena un estante a mano.
  */
 function ArrangeControl({
+  className,
   sort,
   onSort,
   target,
   targetName,
   onArrange,
 }: {
+  className?: string;
   sort: SortKey;
   onSort: (s: SortKey) => void;
   target: string | null | undefined;
@@ -970,7 +985,7 @@ function ArrangeControl({
 }) {
   const { t } = useI18n();
   return (
-    <div className="absolute right-3 bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg bg-card/95 p-2 shadow-[0_10px_30px_-12px_rgb(28_27_25/55%)]">
+    <div className={cn("z-10 flex-wrap items-center justify-end gap-2", className)}>
       <SortSelect sort={sort} onSort={onSort} />
       {/* La pista sólo si se eligió un orden: con el de siempre (por nombre) no hay nada que acomodar. */}
       {sort !== "manual" &&
@@ -996,10 +1011,6 @@ function SceneLoading() {
   );
 }
 
-/**
- * ES / EN. Se guarda en la cuenta: cambia la interfaz y los títulos, sinopsis, géneros y tapas de lo
- * que vino de TMDB, sin volver a pedir nada (los dos idiomas ya están guardados).
- */
 /** Claro u oscuro: un solo botón que pasa al otro. En el server se dibuja vacío (no sabe el tema). */
 function ThemeSwitch() {
   const { t } = useI18n();
@@ -1018,6 +1029,10 @@ function ThemeSwitch() {
   );
 }
 
+/**
+ * ES / EN. Se guarda en la cuenta: cambia la interfaz y los títulos, sinopsis, géneros y tapas de lo
+ * que vino de TMDB, sin volver a pedir nada (los dos idiomas ya están guardados).
+ */
 function LocaleSwitch() {
   const { locale, t } = useI18n();
   const [pending, startTransition] = useTransition();

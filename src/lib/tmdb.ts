@@ -11,6 +11,7 @@
  */
 
 import type { ItemTranslations } from "@/lib/db/schema";
+import type { Saga } from "@/lib/sagas";
 import { LOCALES, TMDB_LANGUAGE, type Locale } from "@/lib/i18n";
 
 const BASE = "https://api.themoviedb.org/3";
@@ -135,13 +136,15 @@ interface RawMovie {
   poster_path?: string | null;
   genres?: { name: string }[];
   credits?: { crew?: { job: string; name: string }[] };
+  belongs_to_collection?: { id: number } | null;
 }
 
-/** Dirección (puede haber más de una persona) y géneros de una película, en una sola llamada. */
-export async function movieDetails(movieId: number, locale: Locale): Promise<{ director: string | null; genre: string | null }> {
+/** Dirección (puede haber más de una persona), géneros y saga de una película, en una sola llamada. */
+export async function movieDetails(movieId: number, locale: Locale): Promise<{ director: string | null; genre: string | null; sagaId: string | null }> {
   const data = await tmdbGet<RawMovie>(`/movie/${movieId}`, locale, { append_to_response: "credits" });
   const names = (data.credits?.crew ?? []).filter((c) => c.job === "Director").map((c) => c.name);
-  return { director: names.length ? names.join(", ") : null, genre: genreLabel(data.genres) };
+  const saga = data.belongs_to_collection?.id;
+  return { director: names.length ? names.join(", ") : null, genre: genreLabel(data.genres), sagaId: saga ? String(saga) : null };
 }
 
 /**
@@ -167,4 +170,36 @@ export async function tmdbTranslations(externalId: string, season?: string | nul
     }),
   );
   return out;
+}
+
+/** De qué saga ("collection") es una película; `null` si no es de ninguna. */
+export async function movieSagaId(movieId: number): Promise<number | null> {
+  const data = await tmdbGet<{ belongs_to_collection?: { id: number } | null }>(`/movie/${movieId}`, "es");
+  return data.belongs_to_collection?.id ?? null;
+}
+
+interface RawCollection {
+  name?: string;
+  parts?: { id: number; title?: string; release_date?: string }[];
+}
+
+/** Una saga con sus películas (año y título en cada idioma de la app). */
+export async function tmdbSaga(collectionId: number): Promise<Saga> {
+  const saga: Saga = { name: {}, parts: [] };
+  const byId = new Map<string, Saga["parts"][number]>();
+  for (const locale of LOCALES) {
+    const data = await tmdbGet<RawCollection>(`/collection/${collectionId}`, locale);
+    if (data.name) saga.name[locale] = data.name;
+    for (const p of data.parts ?? []) {
+      const id = `movie:${p.id}`;
+      let part = byId.get(id);
+      if (!part) {
+        part = { id, year: yearOf(p.release_date), title: {} };
+        byId.set(id, part);
+        saga.parts.push(part);
+      }
+      if (p.title) part.title[locale] = p.title;
+    }
+  }
+  return saga;
 }

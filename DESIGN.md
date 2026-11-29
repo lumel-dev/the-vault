@@ -235,7 +235,7 @@ El mismo garage con la luz baja, no una grilla de pósters sobre negro. Lo elige
 
 ### Named Rules
 
-**La Regla del Fibrón en la Cinta.** Permanent Marker sólo se escribe sobre cinta de papel (o como textura en el 3D: rótulos y lomos de paquetes): logo, rótulos de contenedores, la ficha de ubicación, la tapa vacía, la cinta de serie completa. Nunca en botones, títulos, cuerpo ni navegación.
+**La Regla del Fibrón en la Cinta.** Permanent Marker sólo se escribe sobre cinta de papel (o como textura en el 3D: rótulos y lomos de paquetes): logo, rótulos de contenedores, la ficha de ubicación, la tapa vacía, la cinta de serie o saga completa. Nunca en botones, títulos, cuerpo ni navegación.
 
 **La Regla del Tamaño Único.** En listas densas (tarjetas, coincidencias, riel) el nombre y el dato van al mismo tamaño o a un paso; se distinguen por peso y por color, no por escala.
 
@@ -284,7 +284,7 @@ Directos y oscuros, como un rótulo impreso.
 ### Chips
 - **Sticker:** círculo de 12px (10px en tarjetas y listas) del color del tipo, con un filo blanco de 1.5px al 70% y una sombra interior abajo.
 - **Contador de coincidencias:** pastilla roja con texto blanco semibold tabular ("3 coinciden" en la búsqueda, el número solo y redondo en la fila del riel). Sin coincidencias, la pastilla de la búsqueda pasa a gris lavado.
-- **Serie completa:** un pedazo de cinta pegado torcido (3°) en la esquina de arriba de la tapa, con un tilde y "COMPLETA" en fibrón: lo que se escribiría en una caja que ya tiene todo. En tapas chicas, sólo el tilde; en la lista, la cinta al lado del número de inventario; en los lomos, un cuadradito de cinta con el tilde debajo del sticker. Una serie incompleta no lleva cinta: dice cuántas tiene ("3/6") en semibold al final de la línea de datos. No se usa rojo: no es un error ni algo que señalar, es un estado.
+- **Serie o saga completa:** un pedazo de cinta pegado torcido (3°) en la esquina de arriba de la tapa, con un tilde y "COMPLETA" en fibrón: lo que se escribiría en una caja que ya tiene todo. En tapas chicas, sólo el tilde; en la lista, la cinta al lado del número de inventario; en los lomos, un cuadradito de cinta con el tilde debajo del sticker. Una serie o saga incompleta no lleva cinta: dice cuántas tiene ("3/6") en semibold al final de la línea de datos. No se usa rojo: no es un error ni algo que señalar, es un estado.
 - **Filtro de tipo:** fila con sticker y nombre en plural; activa en blanco ficha y semibold. En el celular es una píldora con borde.
 
 ### Cards / Containers

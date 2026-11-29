@@ -31,6 +31,12 @@ const en: Messages = {
     completeAria: "complete series",
     progress: (have: number, total: number) => `${have}/${total}`,
     progressAria: (have: number, total: number) => `you have ${have} of ${total} seasons`,
+    sagaProgressAria: (have: number, total: number) => `you have ${have} of ${total} movies in the saga`,
+    sagaComplete: "You have the whole saga",
+    sagaMissingOne: (title: string) => `You're missing ${title}`,
+    sagaMissing: (missing: number, total: number) => `You're missing ${missing} of ${total} movies`,
+    sagaHave: ", you have it",
+    sagaMissingMark: ", missing",
   },
   auth: {
     name: "Name",

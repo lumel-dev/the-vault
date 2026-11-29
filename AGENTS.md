@@ -88,6 +88,14 @@ contrato; uno que lo cambia, lo actualiza.
   desconocida), y la vuelve a consultar a la semana. `seriesProgress` cruza eso con la colección del
   browser (con la cola aplicada), así que completar una serie se ve al instante, también sin señal.
   Una temporada sin año cuenta como salida.
+- **Sagas** (`src/lib/sagas.ts`): `movie_sagas` dice de qué saga ("collection" de TMDB) es cada
+  película (`saga_id` nulo = consultada, sin saga) y `sagas` guarda cada una con sus películas,
+  año y título en los dos idiomas. Catálogo, como `series_seasons`. Las completa `refreshSagas`
+  (película a los 30 días, saga a los 7) y, al cargar una película en un mueble, `ensureMovieSaga`
+  la consulta antes de ubicarla. `groupOf` (`src/lib/siblings.ts`) es el único lugar que dice qué
+  va junto: temporadas de una serie, películas de una saga (por estreno) o copias del mismo
+  título. Lo usan la ubicación en el server, `applyOps` (recibe `sagas`) y `sortItems` (ordenar
+  por nombre ubica la saga donde cae su primera película).
 - **Número de inventario**: sale de `users.inventory_seq` (un contador), no de `max()+1`, para que
   borrar el último no lo libere. Único por usuario.
 - **`items` es una sola tabla para todos los tipos.** Lo propio de cada tipo va en `attributes`
@@ -124,8 +132,9 @@ SQL; hoy no la usa la app.
 - `items.position` es un orden **global por usuario**. Cada contenedor muestra sus objetos en ese
   orden (y de ahí salen sus estantes). Lo que llega a un mueble, nuevo o movido, va al final
   (`max(position) + 1`, el último estante con lugar); lo que queda sin ubicar, primero
-  (`min(position) - 1`). Excepción: si en ese mueble ya están sus hermanas (mismo `external_id`,
-  otras temporadas), `besideSiblings` lo pone al lado, en orden de temporada (`src/lib/siblings.ts`).
+  (`min(position) - 1`). Excepción: si en ese mueble ya están sus hermanas (otras temporadas, otras
+  películas de la saga, ver `groupOf`), `besideSiblings` lo pone al lado, en su orden
+  (`src/lib/siblings.ts`).
 - `reorderItems(ids)` y `placeItem(id, contenedor, lugar)` **reparten entre los objetos
   tocados las posiciones que ya ocupaban**: lo que no se ve no se mueve. Está cubierto por tests
   de integración; si cambia el modelo de orden, esos tests son el contrato.

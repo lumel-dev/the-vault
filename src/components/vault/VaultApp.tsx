@@ -28,11 +28,13 @@ import type { VaultItem, VaultShelf } from "@/lib/queries";
 import { search } from "@/lib/search";
 import { isSortKey, SORT_KEYS, sortItems, type SortKey } from "@/lib/sort";
 import { completeTranslations } from "@/lib/actions/items";
+import { refreshSagas } from "@/lib/actions/sagas";
 import { refreshSeriesSeasons } from "@/lib/actions/series";
 import { setLocaleAction } from "@/lib/actions/auth";
 import { LOCALES, type Locale, type Messages } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { localize } from "@/lib/localized";
+import type { SagaCatalog } from "@/lib/sagas";
 import type { SeriesSeasons } from "@/lib/seasons";
 import { currentTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -74,6 +76,8 @@ interface Props {
   shelves: VaultShelf[];
   /** Las temporadas de cada serie según TMDB (`series_seasons`): para saber cuáles están completas. */
   seriesSeasons: SeriesSeasons;
+  /** De qué saga es cada película y cada saga (`movie_sagas`, `sagas`): las películas que van juntas. */
+  sagas: SagaCatalog;
   filters: Filters;
   tmdbEnabled: boolean;
   userName: string;
@@ -144,10 +148,10 @@ const collision: CollisionDetection = (args) => {
   return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => !String(c.id).startsWith(DROP_PREFIX)) });
 };
 
-export function VaultApp({ userId, renderedAt, items: serverItems, stickers: serverStickers, shelves: serverShelves, seriesSeasons, filters, tmdbEnabled, userName, logout }: Props) {
+export function VaultApp({ userId, renderedAt, items: serverItems, stickers: serverStickers, shelves: serverShelves, seriesSeasons, sagas, filters, tmdbEnabled, userName, logout }: Props) {
   // La colección con los cambios que todavía no confirmó el server: todo se ve al instante, haya
   // señal o no, y cada cambio pasa por `mutate` (la cola de `src/lib/offline/`).
-  const store = useVaultStore({ userId, renderedAt, items: serverItems, shelves: serverShelves, stickers: serverStickers });
+  const store = useVaultStore({ userId, renderedAt, items: serverItems, shelves: serverShelves, stickers: serverStickers, sagas });
   const { items, shelves, stickers, unshelved } = store.data;
   const { mutate } = store;
   const { locale, t } = useI18n();
@@ -191,6 +195,26 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
       refreshingSeries.current = false;
     })();
   }, [unknownSeries, tmdbEnabled]);
+
+  // Lo mismo con las sagas: de qué saga es cada película se consulta al abrir y cuando se carga una
+  // película nueva (el server sabe cuáles faltan; las que no son de ninguna saga no vuelven).
+  const refreshingSagas = useRef(false);
+  const movieCount = items.filter((i) => i.type === "movie" && i.externalId?.startsWith("movie:")).length;
+  useEffect(() => {
+    if (!tmdbEnabled || refreshingSagas.current || !navigator.onLine || movieCount === 0) return;
+    refreshingSagas.current = true;
+    void (async () => {
+      try {
+        for (let round = 0; round < 50; round++) {
+          const res = await refreshSagas();
+          if (!res.ok || res.data.remaining === 0 || res.data.done === 0) break;
+        }
+      } catch {
+        // Sin señal: se consulta la próxima vez.
+      }
+      refreshingSagas.current = false;
+    })();
+  }, [movieCount, tmdbEnabled]);
 
   const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia("(max-width: 767px)").matches, () => false);
   const storedView = useSyncExternalStore(subscribeView, readView, () => "grilla" as View);
@@ -286,6 +310,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
       ),
       sort,
       stickerRank,
+      sagas,
     );
     if (focus !== "all") return [{ id: focus === "none" ? null : focus, items: shown }];
     const known = new Set(shelves.map((s) => s.id));
@@ -293,7 +318,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
     return order
       .map((id) => ({ id, items: shown.filter((i) => (id === null ? !i.shelfId || !known.has(i.shelfId) : i.shelfId === id)) }))
       .filter((g) => g.items.length > 0);
-  }, [visibleItems, matches, focus, sort, shelves, stickerRank]);
+  }, [visibleItems, matches, focus, sort, shelves, stickerRank, sagas]);
   const gridItems = useMemo(() => gridGroups.flatMap((g) => g.items), [gridGroups]);
 
   const selected = selectedId ? visibleItems.find((i) => i.id === selectedId) ?? null : null;
@@ -364,7 +389,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   function arrange(containerId: string | null) {
     const inside = visibleItems.filter((i) => i.shelfId === containerId);
     if (inside.length < 2 || sort === "manual") return;
-    const sorted = sortItems(inside, sort, stickerRank);
+    const sorted = sortItems(inside, sort, stickerRank, sagas);
     if (!mutate({ kind: "reorderItems", ids: sorted.map((i) => i.id) })) return;
     const name = containerId ? shelves.find((s) => s.id === containerId)?.name : t.where.unplaced;
     toast.success(t.toast.arranged(name ?? "", t.sort[sort].toLowerCase()));
@@ -415,7 +440,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   return (
     <VaultStoreProvider store={store}>
     <StickersProvider stickers={stickers}>
-    <SeriesProvider items={items} seasons={seriesSeasons}>
+    <SeriesProvider items={items} seasons={seriesSeasons} sagas={sagas}>
     <DndContext
       id="vault-dnd"
       sensors={sensors}

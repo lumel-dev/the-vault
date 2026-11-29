@@ -11,7 +11,9 @@ import { items, shelves, stickers, users, type ItemTranslations } from "@/lib/db
 import { messages, type Messages } from "@/lib/i18n";
 import { getUserLocale } from "@/lib/i18n/server";
 import { cleanAttributes } from "@/lib/item-types";
-import { ensureStickers } from "@/lib/queries";
+import { ensureStickers, listSagas } from "@/lib/queries";
+import type { SagaCatalog } from "@/lib/sagas";
+import { ensureMovieSaga } from "@/lib/sagas-catalog";
 import { clientId, EXTERNAL_ID, itemSchema, type ItemInput } from "@/lib/schemas";
 import { siblingIndex } from "@/lib/siblings";
 import { tmdbEnabled, tmdbTranslations } from "@/lib/tmdb";
@@ -173,6 +175,7 @@ export async function createItem(input: ItemInput, id?: string): Promise<ActionR
     const values = { ...toValues({ ...parsed.data, type: sticker.base as typeof parsed.data.type }), stickerId: sticker.id };
     // TMDB se consulta antes de abrir la transacción: no tiene sentido tenerla abierta esperando la red.
     const translations = await buildTranslations(values, locale, null);
+    const sagas = await sagasForPlacement(userId, values.type, values.externalId, parsed.data.shelfId);
     const row = await db.transaction(async (tx) => {
       await checkContainer(userId, parsed.data.shelfId, t, tx);
       // El número sale de un contador del usuario, no de max()+1: borrar el último no lo libera.
@@ -186,7 +189,7 @@ export async function createItem(input: ItemInput, id?: string): Promise<ActionR
         .insert(items)
         .values({ ...values, ...(id ? { id } : {}), translations, userId, position: arrivalPosition(userId, parsed.data.shelfId), inventoryNumber: seq.n })
         .returning({ id: items.id, inventoryNumber: items.inventoryNumber });
-      await besideSiblings(tx, userId, created.id, parsed.data.shelfId, values.externalId, values.attributes.season, t);
+      await besideSiblings(tx, userId, created.id, parsed.data.shelfId, values, sagas, t);
       return created;
     });
     revalidatePath("/");
@@ -221,7 +224,10 @@ export async function updateItem(id: string, input: ItemInput): Promise<ActionRe
       .where(and(eq(items.id, id), eq(items.userId, userId)))
       .returning({ id: items.id });
     if (!updated.length) throw new UserError(t.errors.itemMissing);
-    if (moved) await db.transaction((tx) => besideSiblings(tx, userId, id, parsed.data.shelfId, values.externalId, values.attributes.season, t));
+    if (moved) {
+      const sagas = await sagasForPlacement(userId, values.type, values.externalId, parsed.data.shelfId);
+      await db.transaction((tx) => besideSiblings(tx, userId, id, parsed.data.shelfId, values, sagas, t));
+    }
     revalidatePath("/");
     return undefined;
   });
@@ -285,7 +291,7 @@ async function placeInTx(
   userId: string,
   id: string,
   shelfId: string | null,
-  pickIndex: (contents: { id: string; externalId: string | null; attributes: Record<string, string> }[]) => number,
+  pickIndex: (contents: { id: string; type: string; externalId: string | null; attributes: Record<string, string> }[]) => number,
   t: Messages,
 ): Promise<void> {
   const [moving] = await tx
@@ -296,7 +302,7 @@ async function placeInTx(
   if (!moving) throw new UserError(t.errors.itemMissing);
 
   const neighbours = await tx
-    .select({ id: items.id, position: items.position, externalId: items.externalId, attributes: items.attributes })
+    .select({ id: items.id, position: items.position, type: items.type, externalId: items.externalId, attributes: items.attributes })
     .from(items)
     .where(and(eq(items.userId, userId), shelfId ? eq(items.shelfId, shelfId) : isNull(items.shelfId), ne(items.id, moving.id)))
     .orderBy(asc(items.position), asc(items.createdAt))
@@ -317,10 +323,31 @@ async function placeInTx(
   }
 }
 
-/** Si en el mueble ya están sus hermanas (otras temporadas), lo pone al lado; si no, no toca nada. */
-async function besideSiblings(tx: Tx, userId: string, id: string, shelfId: string | null, externalId: string | null | undefined, season: string | undefined, t: Messages) {
-  if (!shelfId || !externalId) return;
-  await placeInTx(tx, userId, id, shelfId, (contents) => siblingIndex(contents, externalId, season) ?? contents.length, t);
+/**
+ * Las sagas que hacen falta para ubicar una película que llega a un mueble: si todavía no se sabe
+ * de qué saga es, se consulta (antes de la transacción, por la red). Para lo demás, nada.
+ */
+async function sagasForPlacement(userId: string, type: string, externalId: string | null, shelfId: string | null): Promise<SagaCatalog | undefined> {
+  if (!shelfId || type !== "movie" || !externalId) return undefined;
+  await ensureMovieSaga(externalId);
+  return listSagas(userId, externalId);
+}
+
+/**
+ * Si en el mueble ya están sus hermanas (otras temporadas, otras películas de la saga), lo pone al
+ * lado; si no, no toca nada.
+ */
+async function besideSiblings(
+  tx: Tx,
+  userId: string,
+  id: string,
+  shelfId: string | null,
+  item: { type: string; externalId: string | null; attributes: Record<string, string> },
+  sagas: SagaCatalog | undefined,
+  t: Messages,
+) {
+  if (!shelfId || !item.externalId) return;
+  await placeInTx(tx, userId, id, shelfId, (contents) => siblingIndex(contents, item, sagas) ?? contents.length, t);
 }
 
 /**

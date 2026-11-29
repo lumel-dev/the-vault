@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { SagaPart } from "../sagas";
 import type { StoredSeason } from "../seasons";
 
 export const users = pgTable("users", {
@@ -138,6 +139,27 @@ export const seriesSeasons = pgTable("series_seasons", {
   externalId: text("external_id").primaryKey(),
   // Sin la temporada 0 (especiales). `year` es el del estreno; nulo si TMDB no lo sabe.
   seasons: jsonb("seasons").$type<StoredSeason[]>().notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * De qué saga es cada película del catálogo (TMDB `belongs_to_collection`). Como `series_seasons`,
+ * es catálogo, no de un usuario. `saga_id` nulo = consultada y no es de ninguna saga (así no se
+ * vuelve a preguntar en cada apertura).
+ */
+export const movieSagas = pgTable("movie_sagas", {
+  // El `external_id` de `items` ("movie:348").
+  externalId: text("external_id").primaryKey(),
+  sagaId: integer("saga_id"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Cada saga, con sus películas en los dos idiomas. Se vuelve a consultar cada tanto: salen secuelas. */
+export const sagas = pgTable("sagas", {
+  // El id de la "collection" de TMDB.
+  id: integer("id").primaryKey(),
+  name: jsonb("name").$type<Partial<Record<"es" | "en", string>>>().notNull(),
+  parts: jsonb("parts").$type<SagaPart[]>().notNull(),
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

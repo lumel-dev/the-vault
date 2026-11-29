@@ -52,12 +52,18 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
 - **Ordenar** por nombre (sin contar "El", "La", "The"…; es el orden de entrada), género, tipo,
   año o el orden propio que armaste arrastrando. En la grilla ordena lo que ves; en el mueble, con un contenedor elegido, "Acomodar así" lo ordena de verdad, estante
   por estante, como se ordena a mano.
-- **Series completas de un vistazo**: en la grilla, cada temporada de una serie que tenés entera
-  lleva una cinta "✓ COMPLETA" en la tapa (un tilde en la vista de lomos), y las incompletas dicen
-  cuántas tenés ("3/6"). La ficha dice cuáles faltan. Cuenta las temporadas que ya salieron según
-  TMDB, estén en el contenedor que estén. Las temporadas de cada serie se consultan en segundo
-  plano y se vuelven a consultar una vez por semana, así que una temporada nueva aparece sola como
-  faltante. Sólo cuentan las series vinculadas a TMDB.
+- **Sagas**: las películas de una misma saga (según TMDB: Alien, Indiana Jones, Toy Story) van
+  juntas, como las temporadas de una serie. Ordenando por nombre, la saga entera va donde cae su
+  primera película y en orden de estreno ("Indiana Jones y el templo de la perdición" al lado de
+  "Los cazadores del arca perdida"). Una película nueva de una saga llega al mueble al lado de las
+  otras. Las que ya estaban ubicadas no se mueven solas: "Acomodar así" por nombre las junta.
+- **Series y sagas completas de un vistazo**: en la grilla, cada temporada de una serie que tenés
+  entera, o cada película de una saga completa, lleva una cinta "✓ COMPLETA" en la tapa (un tilde
+  en la vista de lomos), y las incompletas dicen cuántas tenés ("3/6"). La ficha dice cuáles
+  faltan. Cuenta lo que ya salió según TMDB (una película anunciada sin fecha no cuenta), esté en
+  el contenedor que esté. Las temporadas y las sagas se consultan en segundo plano y se vuelven a
+  consultar cada tanto, así que una temporada o una secuela nueva aparece sola como faltante. Sólo
+  cuenta lo vinculado a TMDB.
 - **Modo oscuro**: el botón de la luna en la barra. Sin elegir, sigue al del sistema; la elección
   queda en ese navegador. Alcanza también al mueble 3D.
 - **Bilingüe (es/en)**: cada usuario elige el idioma con el selector ES/EN de la barra y queda

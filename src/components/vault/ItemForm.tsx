@@ -18,6 +18,7 @@ import type { VaultItem, VaultShelf } from "@/lib/queries";
 import type { TmdbResult, TmdbSeason } from "@/lib/tmdb";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/client";
+import { useSeries } from "./SeriesContext";
 import { useStickers } from "./StickersContext";
 import { useLiveSearch } from "@/lib/use-live-search";
 import { Cover } from "./Cover";
@@ -67,14 +68,18 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
     item?.externalSource && item.externalId ? { source: item.externalSource, id: item.externalId } : null,
   );
   const { mutate } = useVault();
+  const { sagas } = useSeries();
 
   const def = typeDef(type);
   const { t, locale } = useI18n();
 
-  /** Al cargar algo nuevo que ya tiene "hermanos" (otra temporada de la misma serie), va con ellos. */
-  function placeLikeSiblings(externalId: string) {
+  /**
+   * Al cargar algo nuevo que ya tiene "hermanos" (otra temporada de la misma serie, otra película
+   * de la misma saga), va con ellos.
+   */
+  function placeLikeSiblings(externalId: string, sagaId?: string) {
     if (editing || placeTouched) return;
-    const siblings = items.filter((i) => i.externalId === externalId);
+    const siblings = items.filter((i) => i.externalId === externalId || (sagaId && i.type === "movie" && i.externalId && sagas.movies[i.externalId] === sagaId));
     if (!siblings.length) return;
     const season = (i: VaultItem) => Number(i.attributes.season) || 0;
     const last = siblings.reduce((a, b) => (season(b) > season(a) ? b : a));
@@ -153,7 +158,7 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
             if (pick.overview && !description.trim()) setDescription(pick.overview);
             setCover(pick.posterPath ? { source: "tmdb", ref: pick.posterPath } : null);
             setExternal({ source: "tmdb", id: pick.externalId });
-            placeLikeSiblings(pick.externalId);
+            placeLikeSiblings(pick.externalId, pick.sagaId);
           }}
         />
       )}
@@ -309,6 +314,8 @@ interface Pick {
   overview: string | null;
   posterPath: string | null;
   externalId: string;
+  /** La saga de TMDB de una película, cuando ya se sabe. */
+  sagaId?: string;
 }
 
 /**
@@ -373,7 +380,7 @@ function TmdbPicker({
         const extra: Record<string, string> = {};
         if (res.data.director) extra.director = res.data.director;
         if (res.data.genre) extra.genre = res.data.genre;
-        onPick({ ...base, attributes: { ...base.attributes, ...extra } });
+        onPick({ ...base, attributes: { ...base.attributes, ...extra }, sagaId: res.data.sagaId ?? undefined });
       });
       setResults(null);
       return;

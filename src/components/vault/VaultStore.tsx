@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { inventoryLabel } from "@/lib/containers";
 import { useI18n } from "@/lib/i18n/client";
 import { applyOps, validateOp, type VaultData } from "@/lib/offline/apply";
+import type { SagaCatalog } from "@/lib/sagas";
 import { deleteQueued, putQueued, readQueue, readSnapshot, saveSnapshot } from "@/lib/offline/idb";
 import type { Op, OpResult, QueuedOp } from "@/lib/offline/ops";
 import { nextSeq, notifyOthers, onOthersChange, sync, type SyncOutcome } from "@/lib/offline/sync";
@@ -55,9 +56,11 @@ interface Props extends VaultData {
   userId: string;
   /** Cuándo armó el server esta colección (ms). */
   renderedAt: number;
+  /** Para que una película cargada sin señal llegue al lado de su saga, como en el server. */
+  sagas?: SagaCatalog;
 }
 
-export function useVaultStore({ userId, renderedAt, items, shelves, stickers }: Props): Store {
+export function useVaultStore({ userId, renderedAt, items, shelves, stickers, sagas }: Props): Store {
   const router = useRouter();
   const { t } = useI18n();
   const [base, setBase] = useState<{ data: VaultData; renderedAt: number }>({ data: { items, shelves, stickers }, renderedAt });
@@ -177,7 +180,7 @@ export function useVaultStore({ userId, renderedAt, items, shelves, stickers }: 
     return () => window.clearInterval(timer);
   }, [pending, online]);
 
-  const data = useMemo(() => applyOps(base.data, queue.map((q) => q.op)), [base, queue]);
+  const data = useMemo(() => applyOps(base.data, queue.map((q) => q.op), sagas), [base, queue, sagas]);
 
   function mutate(op: Op): boolean {
     const error = validateOp(data, op, t);

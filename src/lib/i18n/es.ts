@@ -36,6 +36,12 @@ const es = {
     completeAria: "serie completa",
     progress: (have: number, total: number) => `${have}/${total}`,
     progressAria: (have: number, total: number) => `tenés ${have} de ${total} temporadas`,
+    sagaProgressAria: (have: number, total: number) => `tenés ${have} de ${total} películas de la saga`,
+    sagaComplete: "Tenés la saga completa",
+    sagaMissingOne: (title: string) => `Te falta ${title}`,
+    sagaMissing: (missing: number, total: number) => `Te faltan ${missing} de ${total} películas`,
+    sagaHave: ", la tenés",
+    sagaMissingMark: ", te falta",
   },
   auth: {
     name: "Nombre",

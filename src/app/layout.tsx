@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Permanent_Marker } from "next/font/google";
+import Script from "next/script";
 import { RegisterServiceWorker } from "@/components/pwa/RegisterServiceWorker";
 import { Toaster } from "@/components/ui/sonner";
 import { I18nProvider } from "@/lib/i18n/client";
@@ -32,10 +33,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     // `data-theme` lo pone el script antes de hidratar: React no tiene que quejarse por eso.
     <html lang={locale} className={`${sans.variable} ${marker.variable}`} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
       <body className="min-h-dvh font-sans">
+        {/* `beforeInteractive`: Next lo pone en el <head> y lo corre antes de pintar. Un <script>
+            común en el layout también corre, pero React avisa que no lo ejecuta al hidratar. */}
+        <Script id="vault-theme" strategy="beforeInteractive">
+          {THEME_SCRIPT}
+        </Script>
         <I18nProvider locale={locale}>
           {children}
           <Toaster position="bottom-center" />

@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Cover } from "./Cover";
 import { Check } from "lucide-react";
-import { useSeries } from "./SeriesContext";
+import { useSeries, type Progress } from "./SeriesContext";
 import { Sticker } from "./Sticker";
 import { useStickers } from "./StickersContext";
 
@@ -53,13 +53,15 @@ function CompleteTape({ compact = false, className }: { compact?: boolean; class
   );
 }
 
-/** Serie incompleta: cuántas temporadas de las que salieron tenés ("3/5"). */
-function SeasonCount({ have, total, className }: { have: number; total: number; className?: string }) {
+/** Serie o saga incompleta: cuántas temporadas o películas de las que salieron tenés ("3/5"). */
+function SeasonCount({ progress, className }: { progress: Progress; className?: string }) {
   const { t } = useI18n();
+  const { have, total } = progress;
+  const label = progress.kind === "saga" ? t.series.sagaProgressAria(have, total) : t.series.progressAria(have, total);
   return (
-    <span title={t.series.progressAria(have, total)} className={cn("shrink-0 tabular-nums", className)}>
+    <span title={label} className={cn("shrink-0 tabular-nums", className)}>
       <span aria-hidden>{t.series.progress(have, total)}</span>
-      <span className="sr-only">{t.series.progressAria(have, total)}</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -117,7 +119,7 @@ export function ItemCardBody({
           <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
             <Sticker color={sticker.color} className="size-2.5" />
             <span className="truncate">{sub || inventoryLabel(item.inventoryNumber, t)}</span>
-            {progress && !progress.complete && <SeasonCount have={progress.have} total={progress.total} className="ml-auto pl-1 font-semibold text-foreground/70" />}
+            {progress && !progress.complete && <SeasonCount progress={progress} className="ml-auto pl-1 font-semibold text-foreground/70" />}
           </p>
         )}
       </div>
@@ -154,7 +156,7 @@ function ItemRowBody({ item, striking, selected, caption }: { item: VaultItem; s
       {progress?.complete ? (
         <CompleteTape className="shrink-0 -rotate-2" />
       ) : progress ? (
-        <SeasonCount have={progress.have} total={progress.total} className="text-xs font-semibold text-foreground/70" />
+        <SeasonCount progress={progress} className="text-xs font-semibold text-foreground/70" />
       ) : null}
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{inventoryLabel(item.inventoryNumber, t)}</span>
     </div>

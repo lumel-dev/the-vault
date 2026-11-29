@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { StoredSeason } from "../seasons";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -125,6 +126,20 @@ export const items = pgTable(
     index("items_search_trgm_idx").using("gin", sql`${t.searchText} gin_trgm_ops`),
   ],
 );
+
+/**
+ * Las temporadas que tiene cada serie según TMDB, para saber al toque si una serie está completa
+ * sin pedirle nada a TMDB al abrir (ni tener señal). No es de ningún usuario: es catálogo, la misma
+ * serie vale para todos. `refreshSeriesSeasons` la completa y la vuelve a consultar cada tanto,
+ * porque las series que siguen al aire suman temporadas.
+ */
+export const seriesSeasons = pgTable("series_seasons", {
+  // El mismo `external_id` de `items` ("tv:1399").
+  externalId: text("external_id").primaryKey(),
+  // Sin la temporada 0 (especiales). `year` es el del estreno; nulo si TMDB no lo sabe.
+  seasons: jsonb("seasons").$type<StoredSeason[]>().notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type User = typeof users.$inferSelect;
 export type Shelf = typeof shelves.$inferSelect;

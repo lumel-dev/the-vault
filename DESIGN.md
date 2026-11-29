@@ -166,7 +166,7 @@ components:
 
 The Vault se ve como una casa en plena mudanza vista con buena luz: piso de cemento claro, cajas de cartón kraft con las solapas abiertas, estanterías de madera oscura, y cada estante y cada caja rotulados con un pedazo de cinta de papel escrito con fibrón. No es un catálogo de pósters sobre fondo oscuro; lo que se ve es el mueble, con los DVDs de lomo hacia afuera, en el tamaño real de cada objeto (una caja Amaray mide 14 mm de lomo, una caja de cartón tiene paredes de 10,5 cm y los lomos asoman por arriba).
 
-Es claro a propósito: se usa en casa frente al mueble y afuera, con el celular a plena luz. La interfaz plana (barra, riel, grilla, fichas) es Archivo sobre cemento y papel, sobria y densa; el carácter lo ponen los materiales de la mudanza, que aparecen siempre con el mismo significado: la cinta rotula, el fibrón negro escribe, el fibrón rojo señala, el sticker de color dice el tipo. Filtrar apaga en su lugar y nada se mueve: lo que no coincide se oscurece y se funde con el cemento, lo que coincide queda señalado con una flecha.
+Es claro por defecto: se usa en casa frente al mueble y afuera, con el celular a plena luz. De noche hay un **oscuro** que es la misma mudanza con la luz baja (ver "Tema oscuro" en Colors), no otra app. La interfaz plana (barra, riel, grilla, fichas) es Archivo sobre cemento y papel, sobria y densa; el carácter lo ponen los materiales de la mudanza, que aparecen siempre con el mismo significado: la cinta rotula, el fibrón negro escribe, el fibrón rojo señala, el sticker de color dice el tipo. Filtrar apaga en su lugar y nada se mueve: lo que no coincide se oscurece y se funde con el cemento, lo que coincide queda señalado con una flecha.
 
 La pantalla tiene dos caras del mismo inventario: el **Mueble** (3D, para encontrar y mostrar) y la **Grilla** (plana, para cargar y buscar rápido). Las dos comparten el riel, la búsqueda y el mismo vocabulario de marcas.
 
@@ -203,6 +203,14 @@ Una paleta de materiales de mudanza: neutros fríos de cemento y papel, un solo 
 - **Plástico Negro** (case-black): la caja de DVD sin tapa y la mayoría de los lomos.
 - Bordes y entradas en negro fibrón translúcido: borde `rgb(28 27 25 / 14%)`, input al 28%, anillo de foco al 55%.
 
+### Tema oscuro: la mudanza de noche
+El mismo garage con la luz baja, no una grilla de pósters sobre negro. Lo elige cada uno con el botón de la barra; sin elección, sigue al sistema.
+- El cemento (`#1c1d1b`), el papel del riel (`#232421`) y las fichas (`#2b2c29`) se oscurecen; el cartón de la barra se apaga (`#6c5034`, borde `#3f2e1d`) y es también el `theme-color`.
+- La tinta pasa a ser **tiza clara** (`#ebe9e2`): texto, bordes de 2px, el anillo de lo elegido. El botón principal y los segmentos activos se invierten (fondo de tiza, texto negro).
+- **La cinta no cambia**: sigue clara (`#d8cba0`) y escrita en negro. Es lo más claro de la pantalla, como un rótulo bajo una lámpara, y todo lo que va encima (texto secundario incluido) vuelve a la tinta del claro.
+- El rojo sube un poco (`#e04a35`) para seguir señalando sobre fondo oscuro. Stickers, tapas y el plástico negro no cambian.
+- En el 3D bajan el piso, las paredes, el zócalo y la niebla, y la luz baja sin que los lomos dejen de leerse; lo apagado por la búsqueda se funde con el cemento oscuro.
+
 ### Named Rules
 
 **La Regla del Fibrón Rojo.** El rojo sólo señala algo concreto: una coincidencia, un borrado pendiente, el hueco donde va a caer un objeto. Nunca decora, nunca es fondo de una superficie, nunca es un botón.
@@ -227,7 +235,7 @@ Una paleta de materiales de mudanza: neutros fríos de cemento y papel, un solo 
 
 ### Named Rules
 
-**La Regla del Fibrón en la Cinta.** Permanent Marker sólo se escribe sobre cinta de papel (o como textura en el 3D: rótulos y lomos de paquetes): logo, rótulos de contenedores, la ficha de ubicación, la tapa vacía. Nunca en botones, títulos, cuerpo ni navegación.
+**La Regla del Fibrón en la Cinta.** Permanent Marker sólo se escribe sobre cinta de papel (o como textura en el 3D: rótulos y lomos de paquetes): logo, rótulos de contenedores, la ficha de ubicación, la tapa vacía, la cinta de serie completa. Nunca en botones, títulos, cuerpo ni navegación.
 
 **La Regla del Tamaño Único.** En listas densas (tarjetas, coincidencias, riel) el nombre y el dato van al mismo tamaño o a un paso; se distinguen por peso y por color, no por escala.
 
@@ -276,6 +284,7 @@ Directos y oscuros, como un rótulo impreso.
 ### Chips
 - **Sticker:** círculo de 12px (10px en tarjetas y listas) del color del tipo, con un filo blanco de 1.5px al 70% y una sombra interior abajo.
 - **Contador de coincidencias:** pastilla roja con texto blanco semibold tabular ("3 coinciden" en la búsqueda, el número solo y redondo en la fila del riel). Sin coincidencias, la pastilla de la búsqueda pasa a gris lavado.
+- **Serie completa:** un pedazo de cinta pegado torcido (3°) en la esquina de arriba de la tapa, con un tilde y "COMPLETA" en fibrón: lo que se escribiría en una caja que ya tiene todo. En tapas chicas, sólo el tilde; en la lista, la cinta al lado del número de inventario; en los lomos, un cuadradito de cinta con el tilde debajo del sticker. Una serie incompleta no lleva cinta: dice cuántas tiene ("3/6") en semibold al final de la línea de datos. No se usa rojo: no es un error ni algo que señalar, es un estado.
 - **Filtro de tipo:** fila con sticker y nombre en plural; activa en blanco ficha y semibold. En el celular es una píldora con borde.
 
 ### Cards / Containers
@@ -313,7 +322,7 @@ Directos y oscuros, como un rótulo impreso.
 ### Don't:
 - **Don't** marcar coincidencias con círculos alrededor de los lomos: se pisan en lomos de 14 mm. Se usa la flecha.
 - **Don't** usar Permanent Marker fuera de la cinta: ni en botones, ni en títulos, ni en el cuerpo.
-- **Don't** convertir la vista principal en una grilla oscura de pósters; el fondo es cemento claro y lo que se ve es el mueble.
+- **Don't** convertir la vista principal en una grilla oscura de pósters; el fondo es cemento (claro, o de noche en el tema oscuro) y lo que se ve es el mueble.
 - **Don't** usar el rojo como fondo de superficie, color de marca o botón principal; como botón sólo aparece tenue, para confirmar un borrado.
 - **Don't** agregar colores saturados fuera de los stickers y el fibrón rojo.
 - **Don't** guardar ni subir imágenes propias: las tapas se piden en vivo a TMDB y, sin tapa, se dibuja la caja vacía rotulada.

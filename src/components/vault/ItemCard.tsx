@@ -11,6 +11,8 @@ import { isLight, spineColor } from "@/lib/spines";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Cover } from "./Cover";
+import { Check } from "lucide-react";
+import { useSeries } from "./SeriesContext";
 import { Sticker } from "./Sticker";
 import { useStickers } from "./StickersContext";
 
@@ -27,6 +29,38 @@ function Strike() {
     <svg aria-hidden viewBox="0 0 100 150" preserveAspectRatio="none" className="absolute inset-0 size-full text-marker-red">
       <path d="M8 10 92 140M90 8 10 142" stroke="currentColor" strokeWidth="7" strokeLinecap="round" fill="none" />
     </svg>
+  );
+}
+
+/**
+ * Serie completa: un pedazo de cinta escrito con fibrón pegado en la esquina de la tapa, como se
+ * rotula en casa una caja que ya tiene todo. `compact` deja sólo el tilde (tapas chicas).
+ */
+function CompleteTape({ compact = false, className }: { compact?: boolean; className?: string }) {
+  const { t } = useI18n();
+  return (
+    <span
+      title={t.series.complete}
+      className={cn(
+        "tape pointer-events-none inline-flex items-center gap-0.5 leading-none whitespace-nowrap uppercase shadow-[0_1px_2px_rgb(0_0_0/25%)]",
+        compact ? "px-1 py-0.5" : "px-1.5 py-1 text-[0.6875rem]",
+        className,
+      )}
+    >
+      <Check className="size-3" strokeWidth={3} aria-hidden />
+      {compact ? <span className="sr-only">{t.series.completeAria}</span> : t.series.complete}
+    </span>
+  );
+}
+
+/** Serie incompleta: cuántas temporadas de las que salieron tenés ("3/5"). */
+function SeasonCount({ have, total, className }: { have: number; total: number; className?: string }) {
+  const { t } = useI18n();
+  return (
+    <span title={t.series.progressAria(have, total)} className={cn("shrink-0 tabular-nums", className)}>
+      <span aria-hidden>{t.series.progress(have, total)}</span>
+      <span className="sr-only">{t.series.progressAria(have, total)}</span>
+    </span>
   );
 }
 
@@ -52,6 +86,7 @@ export function ItemCardBody({
 }) {
   const { t } = useI18n();
   const sticker = useStickers().of(item);
+  const progress = useSeries().progressOf(item);
   // Con la grilla ordenada por género o año, la línea chica muestra eso: así se ve el agrupamiento.
   const sub = caption ?? subtitle(item.type, item.attributes, t, item.brand, item.model);
   return (
@@ -70,6 +105,7 @@ export function ItemCardBody({
             selected && "ring-3 ring-marker ring-offset-2 ring-offset-background",
           )}
         />
+        {progress?.complete && <CompleteTape compact={small} className={cn("absolute rotate-3", small ? "-top-1 -right-1" : "-top-1.5 -right-1.5")} />}
         {striking && <Strike />}
       </div>
       <div className={cn("grid gap-0.5 leading-snug", small ? "mt-1 text-[0.6875rem]" : "mt-2 text-[0.8125rem]", striking && "line-through decoration-marker-red decoration-2")}>
@@ -81,6 +117,7 @@ export function ItemCardBody({
           <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
             <Sticker color={sticker.color} className="size-2.5" />
             <span className="truncate">{sub || inventoryLabel(item.inventoryNumber, t)}</span>
+            {progress && !progress.complete && <SeasonCount have={progress.have} total={progress.total} className="ml-auto pl-1 font-semibold text-foreground/70" />}
           </p>
         )}
       </div>
@@ -92,6 +129,7 @@ export function ItemCardBody({
 function ItemRowBody({ item, striking, selected, caption }: { item: VaultItem; striking: boolean; selected: boolean; caption?: string }) {
   const { t } = useI18n();
   const sticker = useStickers().of(item);
+  const progress = useSeries().progressOf(item);
   const sub = caption ?? subtitle(item.type, item.attributes, t, item.brand, item.model);
   return (
     <div className={cn("flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-card/70", selected && "bg-card ring-2 ring-marker")}>
@@ -113,6 +151,11 @@ function ItemRowBody({ item, striking, selected, caption }: { item: VaultItem; s
           <span className="truncate">{sub || sticker.label}</span>
         </p>
       </div>
+      {progress?.complete ? (
+        <CompleteTape className="shrink-0 -rotate-2" />
+      ) : progress ? (
+        <SeasonCount have={progress.have} total={progress.total} className="text-xs font-semibold text-foreground/70" />
+      ) : null}
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{inventoryLabel(item.inventoryNumber, t)}</span>
     </div>
   );
@@ -133,6 +176,8 @@ const HEIGHT_PX_PER_MM = 0.8;
 function SpineBody({ item, striking, selected }: { item: VaultItem; striking: boolean; selected: boolean }) {
   const { shape, dims } = itemShape(item);
   const sticker = useStickers().of(item);
+  const progress = useSeries().progressOf(item);
+  const { t } = useI18n();
   const parcel = shape === "parcel";
   const width = Math.min(64, Math.max(20, dims.t * 1000 * WIDTH_PX_PER_MM));
   const height = Math.min(220, Math.max(90, dims.h * 1000 * HEIGHT_PX_PER_MM));
@@ -148,6 +193,12 @@ function SpineBody({ item, striking, selected }: { item: VaultItem; striking: bo
       style={{ width, height, background: bg, color: ink } as CSSProperties}
     >
       {!parcel && <Sticker color={sticker.color} className="size-2.5 shrink-0" />}
+      {progress?.complete && (
+        <span title={t.series.complete} className="mt-1 grid size-3.5 shrink-0 place-items-center rounded-[2px] bg-tape text-tape-ink">
+          <Check className="size-2.5" strokeWidth={3.5} aria-hidden />
+          <span className="sr-only">{t.series.completeAria}</span>
+        </span>
+      )}
       <span
         className={cn(
           "mt-1.5 min-h-0 flex-1 overflow-hidden text-[0.6875rem] font-bold tracking-wide text-ellipsis whitespace-nowrap uppercase [writing-mode:vertical-rl] rotate-180",

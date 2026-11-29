@@ -50,6 +50,13 @@
       "when": 1795644053433,
       "tag": "0006_borrar_columnas_de_estantes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795963265820,
+      "tag": "0007_series_temporadas",
+      "breakpoints": true
     }
   ]
 }

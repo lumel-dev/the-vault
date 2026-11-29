@@ -10,6 +10,7 @@ import type { Messages } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import type { VaultItem, VaultShelf } from "@/lib/queries";
 import { stickerFor, type VaultSticker } from "@/lib/stickers";
+import type { Theme } from "@/lib/theme";
 import { buildLayout, frontNormal, slotIndex, toLocal, toWorld, type PlacedContainer, type PlacedItem, type SceneLayout, type Slot } from "@/lib/scene-layout";
 import {
   buildSpineAtlas,
@@ -37,7 +38,19 @@ export interface VaultSceneProps {
   onSelect: (id: string | null) => void;
   onSelectContainer: (id: string | null) => void;
   onPlace: (itemId: string, containerId: string | null, level: number, index: number) => void;
+  /** Claro u oscuro: el 3D es otro árbol de React y no ve el CSS, así que el tema entra por prop. */
+  theme: Theme;
 }
+
+/**
+ * Lo que cambia con el tema: el cemento del fondo y la niebla (que es también hacia donde se funde
+ * lo apagado), el tinte del piso, las paredes y el zócalo, y la luz. De noche la luz baja pero no
+ * tanto: los lomos se tienen que seguir leyendo.
+ */
+const SCENE: Record<Theme, { concrete: string; floor: string; wall: string; baseboard: string; sky: string; ground: string; hemi: number; fill: number; key: number }> = {
+  light: { concrete: PALETTE.concrete, floor: "#bdbcb5", wall: "#ffffff", baseboard: "#b4b3ad", sky: "#ffffff", ground: "#b9b4a8", hemi: 1.35, fill: 0.55, key: 1.6 },
+  dark: { concrete: "#1c1d1b", floor: "#4f4e49", wall: "#5f5e58", baseboard: "#34332f", sky: "#e6dfd2", ground: "#3a3732", hemi: 0.95, fill: 0.45, key: 1.5 },
+};
 
 /* ------------------------------------------------------------- materiales */
 
@@ -105,15 +118,24 @@ export default function VaultScene(props: VaultSceneProps) {
       gl={{ antialias: true, preserveDrawingBuffer: false }}
       aria-label={t.scene.ariaLabel}
     >
-      <color attach="background" args={[PALETTE.concrete]} />
-      <fog attach="fog" args={[PALETTE.concrete, 9, 26]} />
+      <color attach="background" args={[SCENE[props.theme].concrete]} />
+      <fog attach="fog" args={[SCENE[props.theme].concrete, 9, 26]} />
       <Contents {...props} coarse={coarse} t={t} />
     </Canvas>
   );
 }
 
-function Contents({ shelves, stickers, items, matches, selectedId, focusContainer, pendingDelete, onSelect, onSelectContainer, onPlace, coarse, t }: VaultSceneProps & { coarse: boolean; t: Messages }) {
+function Contents({ shelves, stickers, items, matches, selectedId, focusContainer, pendingDelete, onSelect, onSelectContainer, onPlace, theme, coarse, t }: VaultSceneProps & { coarse: boolean; t: Messages }) {
   const mats = useMaterials();
+  const scene = SCENE[theme];
+  const invalidate = useThree((s) => s.invalidate);
+  // Los materiales del cuarto se tiñen en el lugar: rehacerlos rehace sus texturas de canvas.
+  useEffect(() => {
+    mats.floor.color.set(scene.floor);
+    mats.wall.color.set(scene.wall);
+    mats.baseboard.color.set(scene.baseboard);
+    invalidate();
+  }, [mats, scene, invalidate]);
   const layout = useMemo(() => buildLayout(shelves, items), [shelves, items]);
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const atlas = useAtlas(items, layout, stickers);
@@ -154,12 +176,12 @@ function Contents({ shelves, stickers, items, matches, selectedId, focusContaine
 
   return (
     <>
-      <hemisphereLight args={["#ffffff", "#b9b4a8", 1.35]} />
+      <hemisphereLight args={[scene.sky, scene.ground, scene.hemi]} />
       {/* luz suave desde el medio de la habitación: deja leer los lomos en las dos paredes */}
-      <directionalLight position={[extent * 0.6, 1.4, extent * 0.6]} intensity={0.55} />
+      <directionalLight position={[extent * 0.6, 1.4, extent * 0.6]} intensity={scene.fill} />
       <directionalLight
         position={[extent * 0.75, 4.5, extent * 0.55]}
-        intensity={1.6}
+        intensity={scene.key}
         castShadow={!coarse}
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-extent}
@@ -192,6 +214,7 @@ function Contents({ shelves, stickers, items, matches, selectedId, focusContaine
                       mats={mats}
                       // Lo elegido nunca se apaga: si no coincide con la búsqueda, su tapa quedaba casi invisible.
                       dim={matches !== null && !matches.has(p.id) && selectedId !== p.id}
+                      fade={scene.concrete}
                       matched={matches !== null && matches.has(p.id)}
                       selected={selectedId === p.id}
                       striking={pendingDelete.has(p.id)}
@@ -396,15 +419,18 @@ function useAtlas(items: VaultItem[], layout: SceneLayout, stickers: VaultSticke
  * La versión apagada de un material, cacheada: muchos objetos comparten el mismo plástico y no se
  * puede oscurecer el original sin oscurecerlos a todos.
  */
-const dimCache = new WeakMap<THREE.Material, THREE.Material>();
-function dimmed(m: THREE.Material): THREE.Material {
-  const hit = dimCache.get(m);
+const dimCaches = new Map<string, WeakMap<THREE.Material, THREE.Material>>();
+/** `fade` es el cemento del tema: lo apagado se funde con el fondo que se está viendo. */
+function dimmed(m: THREE.Material, fade: string): THREE.Material {
+  let cache = dimCaches.get(fade);
+  if (!cache) dimCaches.set(fade, (cache = new WeakMap()));
+  const hit = cache.get(m);
   if (hit) return hit;
   const copy = m.clone() as THREE.MeshStandardMaterial;
-  if (copy.color) copy.color.multiplyScalar(0.45).lerp(new THREE.Color(PALETTE.concrete), 0.55);
+  if (copy.color) copy.color.multiplyScalar(0.45).lerp(new THREE.Color(fade), 0.55);
   copy.transparent = true;
   copy.opacity = 0.3;
-  dimCache.set(m, copy);
+  cache.set(m, copy);
   return copy;
 }
 
@@ -427,6 +453,7 @@ function ItemMesh({
   atlas,
   mats,
   dim,
+  fade,
   matched,
   selected,
   striking,
@@ -440,6 +467,7 @@ function ItemMesh({
   atlas: SpineAtlas;
   mats: Materials;
   dim: boolean;
+  fade: string;
   matched: boolean;
   selected: boolean;
   striking: boolean;
@@ -496,8 +524,8 @@ function ItemMesh({
     // Orden de caras de BoxGeometry: +x (tapa), -x (contratapa), +y, -y, +z (lomo), -z.
     const faces = [front, body, edge, edge, spine, edge];
     // Apagado sin cambiar de lugar: lo que no coincide con la búsqueda se oscurece y se aclara.
-    return dim ? faces.map(dimmed) : faces;
-  }, [cell, atlas, placed.shape, item.name, item.attributes.format, mats, cover, dim]);
+    return dim ? faces.map((f) => dimmed(f, fade)) : faces;
+  }, [cell, atlas, placed.shape, item.name, item.attributes.format, mats, cover, dim, fade]);
   useEffect(() => {
     invalidate();
   }, [materials, invalidate]);

@@ -75,7 +75,7 @@ function Body({ mode, onClose, onDeleted }: { mode: ContainerDialogMode; onClose
               key={k}
               className={cn(
                 "flex cursor-pointer flex-col items-center gap-1.5 rounded-md border px-2 py-3 text-center text-xs transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-                kind === k ? "border-marker bg-tape font-semibold" : "border-border hover:border-marker/40",
+                kind === k ? "border-marker bg-tape font-semibold on-tape" : "border-border hover:border-marker/40",
               )}
             >
               <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="sr-only" />

@@ -64,7 +64,7 @@ function Row({
           "flex w-full items-center gap-2.5 rounded-md border border-transparent px-2.5 py-2 text-left text-sm whitespace-nowrap transition-colors md:pr-9",
           active ? "bg-card font-semibold shadow-[0_1px_3px_rgb(28_27_25/16%)]" : "text-foreground/80 hover:bg-card/60 hover:text-foreground",
           dragging && droppable && "border-dashed border-marker/30",
-          isOver && "border-solid border-marker bg-tape text-marker",
+          isOver && "border-solid border-marker bg-tape on-tape",
         )}
       >
         {icon}

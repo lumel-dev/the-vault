@@ -20,7 +20,13 @@ Next 16 App Router (RSC + Server Actions, React Compiler) · React 19 · three.j
 + drei · Drizzle + `postgres-js` · Auth.js v5 beta (Credentials, JWT, scrypt) · Zod 4 · Tailwind v4
 · shadcn/ui estilo `base-nova` (Base UI, no Radix) · dnd-kit (`core` + `sortable`) · sonner.
 
-Un solo tema, claro (no hay `next-themes`).
+Claro y oscuro, sin `next-themes`: `src/lib/theme.ts` pone `data-theme` en `<html>` con un script
+en el `<head>` (antes del primer pintado, sin destello) y sigue al sistema mientras no se elija
+otro. Los colores son variables en `globals.css` (`:root` y `:root[data-theme="dark"]`); `dark:`
+está redefinido para seguir a `data-theme`. **Nada de `text-white`/`bg-white` sobre colores del
+tema**: sobre `bg-marker` va `text-on-marker`, y lo que va sobre cinta lleva `on-tape` (o es
+`tape`), porque `--marker` en oscuro es tiza clara. El 3D recibe `theme` por prop (`SCENE` en
+`VaultScene.tsx`).
 
 ## Idiomas (es/en)
 
@@ -75,6 +81,13 @@ contrato; uno que lo cambia, lo actualiza.
   cosas exige pasarlas a otro de la misma `base`: así nunca se pierden atributos. En el cliente,
   el color y el nombre salen de `useStickers()` (`StickersContext`); el 3D recibe `stickers` por
   prop (es otro árbol de React).
+- **Series completas** (`src/lib/seasons.ts`): `series_seasons` guarda, por `external_id`
+  ("tv:1399"), número y año de cada temporada según TMDB. Es catálogo, no de un usuario: no lleva
+  `user_id`, y `listSeriesSeasons` sólo devuelve las series que el usuario tiene. La completa
+  `refreshSeriesSeasons` en segundo plano (`VaultApp` la llama al abrir y cuando aparece una serie
+  desconocida), y la vuelve a consultar a la semana. `seriesProgress` cruza eso con la colección del
+  browser (con la cola aplicada), así que completar una serie se ve al instante, también sin señal.
+  Una temporada sin año cuenta como salida.
 - **Número de inventario**: sale de `users.inventory_seq` (un contador), no de `max()+1`, para que
   borrar el último no lo libere. Único por usuario.
 - **`items` es una sola tabla para todos los tipos.** Lo propio de cada tipo va en `attributes`

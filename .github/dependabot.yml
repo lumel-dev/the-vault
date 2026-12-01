@@ -54,9 +54,10 @@ updates:
       # @types/node: sigue al Node del Dockerfile/.nvmrc (26), no al último major.
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
-      # typescript: los majors rompen typescript-eslint, se migra a mano.
+      # typescript 7: typescript-eslint todavía no lo soporta (pide <6.1.0,
+      # typescript-eslint#10940) y ESLint deja de correr. Se migra a mano; los 6.x llegan solos.
       - dependency-name: "typescript"
-        update-types: [version-update:semver-major]
+        versions: [">= 7"]
       # next-auth: v5 sigue en beta, el bump lo decidimos nosotros.
       - dependency-name: "next-auth"
 

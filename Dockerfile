@@ -3,6 +3,9 @@
 FROM node:26.13.1-alpine AS base
 RUN apk add --no-cache libc6-compat
 ENV PNPM_HOME=/pnpm
+# corepack guarda acá el binario de pnpm. Con el cache mount en cada RUN que usa pnpm se baja
+# una sola vez por versión: sin esto, cada deploy lo bajaba de npm y un npm lento lo tiraba.
+ENV COREPACK_HOME=/corepack
 ENV PATH="$PNPM_HOME:$PATH"
 # Node 25+ ya no trae corepack: se instala desde npm, en versión fija.
 RUN npm install -g corepack@0.36.0 && corepack enable
@@ -13,10 +16,10 @@ FROM base AS builder
 ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* ./
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --store-dir=/pnpm/store
+RUN --mount=type=cache,id=corepack,target=/corepack --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --store-dir=/pnpm/store
 
 COPY . .
-RUN pnpm run build
+RUN --mount=type=cache,id=corepack,target=/corepack pnpm run build
 
 # Runner
 FROM base AS runner

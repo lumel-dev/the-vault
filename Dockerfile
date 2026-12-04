@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:26.13.1-alpine AS base
+FROM node:26.14.0-alpine AS base
 RUN apk add --no-cache libc6-compat
 ENV PNPM_HOME=/pnpm
 # corepack guarda acá el binario de pnpm. Con el cache mount en cada RUN que usa pnpm se baja

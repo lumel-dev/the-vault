@@ -239,6 +239,10 @@ pantallas del chofer de erp-base (fase 17.5).
 - **Este repo no tiene CI ni Dependabot, a propósito**: es un proyecto que nadie paga y no tiene
   que gastar minutos de Actions ni generar PRs de dependencias. Lint, tipos, tests y build se
   corren en local antes del push; las dependencias se suben a mano cuando se toca el repo.
+  **Node (Dockerfile) y pnpm (`packageManager`) sí van alineados con el resto de los repos**: si
+  no, `ldt tools sync` deja la máquina en otra versión y el repo deja de andar en local. Entran
+  en cada tanda de "Herramientas · subir …" y de bumps de Node, por commit directo a `main` con
+  `ldt docker check` antes.
 
 ## Migraciones
 

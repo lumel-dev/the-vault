@@ -234,8 +234,11 @@ pantallas del chofer de erp-base (fase 17.5).
 
 - Coolify arma la imagen con el `Dockerfile` a partir de lo que hay en git. **Git no guarda carpetas
   vacías**: `public/` tiene que tener al menos un archivo (`robots.txt`) o el `COPY` del Dockerfile
-  falla. La CI construye la imagen con `git archive HEAD | docker build -` para detectar esto antes
-  del merge.
+  falla. Antes de un cambio que toque el `Dockerfile` o las dependencias, construí la imagen como
+  Coolify, con `git archive HEAD | docker build -` (o `ldt docker check`).
+- **Este repo no tiene CI ni Dependabot, a propósito**: es un proyecto que nadie paga y no tiene
+  que gastar minutos de Actions ni generar PRs de dependencias. Lint, tipos, tests y build se
+  corren en local antes del push; las dependencias se suben a mano cuando se toca el repo.
 
 ## Migraciones
 

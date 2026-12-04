@@ -36,4 +36,4 @@ docker rm -f the-vault-tests
 
 **Nunca la base del `.env`**: `base.ts` fija `DATABASE_URL` antes de importar `@/lib/db` y corta
 si `TEST_DATABASE_URL` no es localhost, porque los tests vacían las tablas. Sin Postgres local
-los de integración se saltean; en la CI (con `CI` definida) fallan.
+los de integración se saltean; con la variable `CI` definida fallan.

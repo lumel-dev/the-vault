@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   // Desde next 16.4, `next dev` corriendo bajo un agente agrega un bloque propio a
   // AGENTS.md. Las convenciones del repo ya viven ahí.
   agentRules: false,
+  experimental: {
+    // Desde next 16.5, `next dev` y `next build` agregan a AGENTS.md un bloque de "recordatorios
+    // de upgrade" (lo mismo que `agentRules`, pero para la cadena de upgrades). Fuera por lo mismo.
+    agentUpgrade: false,
+  },
   reactCompiler: true,
   output: "standalone",
   // Chrome pide /favicon.ico aunque la página declare src/app/icon.svg: se le sirve el mismo.

@@ -153,6 +153,11 @@ const en: Messages = {
     search: "Offline: the catalog isn't answering. Fill in the details by hand.",
     page: "Offline. This page needs the internet.",
   },
+  deploy: {
+    newVersion: "There's a new version. Reload to keep working without errors; nothing you're typing is lost.",
+    reload: "Reload",
+    restored: "We updated the app and brought back what you were typing. Check it before saving.",
+  },
   panel: {
     aria: (name: string) => `${name}, where it is`,
     brand: "Brand",

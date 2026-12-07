@@ -201,6 +201,30 @@ pantallas del chofer de erp-base (fase 17.5).
 - Lo que necesita red de verdad (buscar en catálogos, cambiar el idioma, `completeTranslations`)
   falla sin romper: `useLiveSearch` expone `failed` y el formulario dice que se complete a mano.
 
+## Server Actions después de un deploy (`src/lib/recuperacion-deploy.ts`)
+
+Cada build genera ids nuevos para las Server Actions y Coolify reemplaza el contenedor: una pestaña
+abierta antes del deploy llama a actions que el server nuevo no conoce ("Failed to find Server
+Action"). Con un solo contenedor no hay forma soportada de mantener los ids viejos (fijar
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` no lo hace), así que se recarga **sin perder lo escrito**:
+
+- `RecuperacionDeploy` (root layout) envuelve `window.fetch` una vez. Si una action vuelve con
+  `x-nextjs-action-not-found: 1`, saca una foto de los campos de la página a `sessionStorage`,
+  recarga, y la promesa de la action no se resuelve nunca (no llega a mostrarse un error). Después
+  de recargar vuelve a llenar los campos y lo avisa.
+- `AvisoVersionNueva` (`src/components/pwa/`) mira `/api/version` (el `.next/BUILD_ID` del server) cada minuto y al volver a la pestaña; su botón "Recargar" pasa por el mismo `recargarConFormularios()`.
+- **La foto se saca sólo en una recarga por deploy**, no en cada tecla: si no, un formulario ya
+  guardado reaparecería lleno y se podría mandar dos veces. Nunca guarda contraseñas, archivos,
+  ocultos ni lo que esté dentro de `[data-no-recuperar]`: un campo sensible se marca así.
+- Los campos se reconocen por `id`/`name`, y si no tienen, por su posición entre los del mismo
+  tipo. Un campo de texto sólo se llena si sigue vacío o con su valor inicial. Los editores de texto enriquecido (`contenteditable`, como TipTap) se
+  recuperan escribiendo su HTML en el DOM, que ProseMirror pasa a su estado; los widgets sin input
+  nativo (combobox, date pickers) no.
+- Si la action sigue sin existir dentro de los 30 s de una recarga forzada, no se vuelve a recargar
+  (antirrebote): falla como antes.
+- Es una copia de la de `erp-base`: un arreglo ahí se trae acá. Los textos están en `deploy` de `src/lib/i18n/`.
+- No se pisa con la cola de cambios sin señal (`VaultStore`): esa sube por `/api/sync`, que no es una action.
+
 ## Vista 3D
 
 - **Habitación en L** (`foldIntoL`): el layout arma una fila y después la pliega; los primeros

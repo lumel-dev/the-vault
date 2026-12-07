@@ -18,6 +18,10 @@
  * recarga: si no, un formulario ya guardado reaparecería lleno y se podría cargar dos veces.
  * Nunca se guardan contraseñas, archivos, campos ocultos ni los marcados con
  * `data-no-recuperar`.
+ *
+ * Además de inputs, textareas y selects, recupera los editores de texto enriquecido
+ * (`contenteditable`, como TipTap): se guarda su HTML y se vuelve a escribir en el DOM, que
+ * ProseMirror lee y pasa a su estado.
  */
 
 const CLAVE = 'recuperacion-deploy';
@@ -49,6 +53,23 @@ function camposDeLaPagina(): Campo[] {
     if (el.autocomplete?.startsWith('cc-') || el.autocomplete === 'one-time-code') return false;
     return true;
   });
+}
+
+const TIPO_EDITABLE = 'contenteditable';
+
+/** Los editores de texto enriquecido de la página, sin contar los anidados en otro. */
+function editablesDeLaPagina(): HTMLElement[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>('[contenteditable="true"], [contenteditable=""]'),
+  ).filter(
+    (el) =>
+      !el.closest('[data-no-recuperar]') &&
+      !el.parentElement?.closest('[contenteditable="true"], [contenteditable=""]'),
+  );
+}
+
+function editableVacio(el: HTMLElement) {
+  return (el.textContent ?? '').trim() === '' && !el.querySelector('img, video, iframe');
 }
 
 function tipoDe(el: Campo) {
@@ -111,6 +132,11 @@ export function guardarFormularios(): boolean {
     campos.forEach((el, i) => {
       const valor = valorDe(el);
       if (valor !== null) valores.push({ clave: claves[i], tipo: tipoDe(el), valor });
+    });
+    editablesDeLaPagina().forEach((el, i) => {
+      if (!editableVacio(el)) {
+        valores.push({ clave: `${TIPO_EDITABLE}#${i}`, tipo: TIPO_EDITABLE, valor: el.innerHTML });
+      }
     });
     if (valores.length === 0) {
       sessionStorage.removeItem(CLAVE);
@@ -228,6 +254,18 @@ export function restaurarFormularios(alTerminar: (restaurados: number) => void):
       );
       if (esTexto && el.value !== '' && el.value !== el.defaultValue) return;
       asignar(el, guardado.valor);
+      restaurados++;
+    });
+    editablesDeLaPagina().forEach((el, i) => {
+      const clave = `${TIPO_EDITABLE}#${i}`;
+      const guardado = pendientes.get(clave);
+      if (!guardado || typeof guardado.valor !== 'string') return;
+      pendientes.delete(clave);
+      // Recién montado, el editor tiene lo que la página carga (vacío, o lo guardado si se está
+      // editando algo que existía): es su valor inicial, como un input con su `defaultValue`.
+      if (el.innerHTML === guardado.valor) return;
+      el.innerHTML = guardado.valor;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
       restaurados++;
     });
   };

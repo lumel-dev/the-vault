@@ -217,8 +217,9 @@ Action"). Con un solo contenedor no hay forma soportada de mantener los ids viej
   guardado reaparecería lleno y se podría mandar dos veces. Nunca guarda contraseñas, archivos,
   ocultos ni lo que esté dentro de `[data-no-recuperar]`: un campo sensible se marca así.
 - Los campos se reconocen por `id`/`name`, y si no tienen, por su posición entre los del mismo
-  tipo. Un campo de texto sólo se llena si sigue vacío o con su valor inicial. Los widgets sin
-  input nativo (combobox, date pickers) no se recuperan.
+  tipo. Un campo de texto sólo se llena si sigue vacío o con su valor inicial. Los editores de texto enriquecido (`contenteditable`, como TipTap) se
+  recuperan escribiendo su HTML en el DOM, que ProseMirror pasa a su estado; los widgets sin input
+  nativo (combobox, date pickers) no.
 - Si la action sigue sin existir dentro de los 30 s de una recarga forzada, no se vuelve a recargar
   (antirrebote): falla como antes.
 - Es una copia de la de `erp-base`: un arreglo ahí se trae acá. Los textos están en `deploy` de `src/lib/i18n/`.

@@ -16,7 +16,7 @@ const ENTRE_CHEQUEOS_AL_VOLVER_MS = 15_000;
  *
  * La versión es el `BUILD_ID` de Next que devuelve `/api/version`; la primera respuesta es la de
  * esta pestaña. Mira cada minuto y al volver a la pestaña. En `next dev` la ruta devuelve `null` y
- * el aviso no se prende. Mismo esquema que `NewVersionBanner` de factos-app.
+ * el aviso no se prende. Mismo esquema que el de factos-app.
  */
 export function AvisoVersionNueva() {
   const { t } = useI18n();

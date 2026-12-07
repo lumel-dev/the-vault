@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Permanent_Marker } from "next/font/google";
 import Script from "next/script";
+import { AvisoVersionNueva } from "@/components/pwa/AvisoVersionNueva";
+import { RecuperacionDeploy } from "@/components/pwa/RecuperacionDeploy";
 import { RegisterServiceWorker } from "@/components/pwa/RegisterServiceWorker";
 import { Toaster } from "@/components/ui/sonner";
 import { I18nProvider } from "@/lib/i18n/client";
@@ -40,7 +42,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {THEME_SCRIPT}
         </Script>
         <I18nProvider locale={locale}>
+          <AvisoVersionNueva />
           {children}
+          <RecuperacionDeploy />
           <Toaster position="bottom-center" />
           <RegisterServiceWorker />
         </I18nProvider>

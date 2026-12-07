@@ -159,6 +159,11 @@ const es = {
     search: "Sin conexión: el catálogo no responde. Completá los datos a mano.",
     page: "Sin conexión. Esta página necesita internet.",
   },
+  deploy: {
+    newVersion: "Hay una nueva versión. Recargá para seguir sin errores; lo que estés cargando no se pierde.",
+    reload: "Recargar",
+    restored: "Actualizamos la app y recuperamos lo que estabas cargando. Revisalo antes de guardar.",
+  },
   panel: {
     aria: (name: string) => `${name}, dónde está`,
     brand: "Marca",

@@ -8,7 +8,7 @@ ENV PNPM_HOME=/pnpm
 ENV COREPACK_HOME=/corepack
 ENV PATH="$PNPM_HOME:$PATH"
 # Node 25+ ya no trae corepack: se instala desde npm, en versión fija.
-RUN npm install -g corepack@0.36.0 && corepack enable
+RUN npm install -g corepack@0.37.0 && corepack enable
 WORKDIR /app
 
 # Builder

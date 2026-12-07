@@ -300,3 +300,7 @@ Action"). Con un solo contenedor no hay forma soportada de mantener los ids viej
   columnas `minmax(0,1fr)` (también el `<nav>` del riel) para que no estiren la página.
 - Las fuentes del canvas se leen de las variables de `next/font` (`--font-sans-app`,
   `--font-marker-app`) y el atlas se dibuja después de `document.fonts.ready`.
+
+## Headers de seguridad
+
+`next.config.ts` manda en todas las rutas un Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` y `Referrer-Policy` (revisión de seguridad 2026-12; Cloudflare no agrega ninguno en este dominio). **Si la app empieza a cargar algo de otro dominio** —un script, un `fetch` desde el navegador, un iframe, un video— **hay que sumarlo al CSP**, o el navegador lo bloquea y el único rastro es un "Refused to…" en la consola. Las imágenes ya aceptan cualquier `https:`.

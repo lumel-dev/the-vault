@@ -211,6 +211,16 @@ function asignar(el: Campo, valor: ValorCampo['valor']) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+/**
+ * Si lo recuperado quedó fuera de la pantalla (el navegador repone el scroll antes de que la página
+ * termine de armarse), se lleva a la vista: el aviso dice "revisalo" y tiene que verse qué.
+ */
+function llevarALaVista(el: HTMLElement | null) {
+  if (!el) return;
+  const { top, bottom } = el.getBoundingClientRect();
+  if (top < 0 || bottom > window.innerHeight) el.scrollIntoView({ block: 'center' });
+}
+
 function borrarFoto() {
   try {
     sessionStorage.removeItem(CLAVE);
@@ -239,6 +249,7 @@ export function restaurarFormularios(alTerminar: (restaurados: number) => void):
 
   const pendientes = new Map(foto.campos.map((c) => [c.clave, c]));
   let restaurados = 0;
+  let primero: HTMLElement | null = null;
 
   const intentar = () => {
     const campos = camposDeLaPagina();
@@ -255,6 +266,7 @@ export function restaurarFormularios(alTerminar: (restaurados: number) => void):
       if (esTexto && el.value !== '' && el.value !== el.defaultValue) return;
       asignar(el, guardado.valor);
       restaurados++;
+      primero ??= el;
     });
     editablesDeLaPagina().forEach((el, i) => {
       const clave = `${TIPO_EDITABLE}#${i}`;
@@ -267,6 +279,7 @@ export function restaurarFormularios(alTerminar: (restaurados: number) => void):
       el.innerHTML = guardado.valor;
       el.dispatchEvent(new Event('input', { bubbles: true }));
       restaurados++;
+      primero ??= el;
     });
   };
 
@@ -279,6 +292,7 @@ export function restaurarFormularios(alTerminar: (restaurados: number) => void):
     // Se borra recién acá, no al leerla: en desarrollo StrictMode monta, desmonta y vuelve a
     // montar, y si la primera pasada la borraba, la segunda ya no la encontraba.
     borrarFoto();
+    llevarALaVista(primero);
     alTerminar(restaurados);
   };
 

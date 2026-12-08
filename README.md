@@ -70,8 +70,8 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
   "Los cazadores del arca perdida"). Una película nueva de una saga llega al mueble al lado de las
   otras. Las que ya estaban ubicadas no se mueven solas: "Acomodar así" por nombre las junta.
 - **Series y sagas completas de un vistazo**: en la grilla, cada temporada de una serie que tenés
-  entera, o cada película de una saga completa, lleva una cinta "✓ COMPLETA" en la tapa (un tilde
-  en la vista de lomos), y las incompletas dicen cuántas tenés ("3/6"). La ficha dice cuáles
+  entera, o cada película de una saga completa, lleva una tira de cinta cruzando la esquina de la tapa,
+  como una caja cerrada (en la vista de lomos, la cinta cruza el lomo), y las incompletas dicen cuántas tenés ("3/6"). La ficha dice cuáles
   faltan, y una temporada o película que falta se agrega desde ahí: al pasar el mouse aparece el
   "+" (se puede deshacer). Cuenta lo que ya salió según TMDB (una película anunciada sin fecha no cuenta), esté en
   el contenedor que esté. Las temporadas y las sagas se consultan en segundo plano y se vuelven a

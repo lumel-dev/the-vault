@@ -11,7 +11,6 @@ import { isLight, spineColor } from "@/lib/spines";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Cover } from "./Cover";
-import { Check } from "lucide-react";
 import { useSeries, type Progress } from "./SeriesContext";
 import { Sticker } from "./Sticker";
 import { useStickers } from "./StickersContext";
@@ -32,23 +31,50 @@ function Strike() {
   );
 }
 
-/**
- * Serie completa: un pedazo de cinta escrito con fibrón pegado en la esquina de la tapa, como se
- * rotula en casa una caja que ya tiene todo. `compact` deja sólo el tilde (tapas chicas).
- */
-function CompleteTape({ compact = false, className }: { compact?: boolean; className?: string }) {
+/** Cómo se lee una serie o saga completa para un lector de pantalla. */
+function useCompleteLabel(progress: Progress) {
   const { t } = useI18n();
+  return progress.kind === "saga" ? t.series.sagaCompleteAria : t.series.completeAria;
+}
+
+const CORNER = {
+  md: { box: "size-[74px]", strip: "top-[15px] -right-[30px] w-[120px] py-1 text-xs" },
+  sm: { box: "size-[46px]", strip: "top-2 -right-6 w-[84px] py-0.5 text-[0.5625rem]" },
+  thumb: { box: "size-[22px]", strip: "top-[3px] -right-3.5 w-11 h-[7px]" },
+} as const;
+
+/**
+ * Serie o saga completa: la caja se cerró. Una tira de cinta de embalar cruza la esquina de la
+ * tapa, con lo que hay escrito con fibrón ("5/5"). En la miniatura de la lista va sin texto.
+ */
+function ClosedCorner({ progress, size, className }: { progress: Progress; size: keyof typeof CORNER; className?: string }) {
+  const { t } = useI18n();
+  const label = useCompleteLabel(progress);
+  const { box, strip } = CORNER[size];
   return (
-    <span
-      title={t.series.complete}
-      className={cn(
-        "tape pointer-events-none inline-flex items-center gap-0.5 leading-none whitespace-nowrap uppercase shadow-[0_1px_2px_rgb(0_0_0/25%)]",
-        compact ? "px-1 py-0.5" : "px-1.5 py-1 text-[0.6875rem]",
-        className,
-      )}
-    >
-      <Check className="size-3" strokeWidth={3} aria-hidden />
-      {compact ? <span className="sr-only">{t.series.completeAria}</span> : t.series.complete}
+    <span title={label} className={cn("pointer-events-none absolute top-0 right-0 overflow-hidden rounded-tr-[3px]", box, className)}>
+      <span
+        aria-hidden
+        className={cn(
+          "absolute rotate-45 bg-tape text-center font-marker leading-none text-tape-ink shadow-[0_1px_3px_rgb(0_0_0/35%)] [clip-path:polygon(0_4%,100%_0,100%_100%,0_96%)]",
+          strip,
+        )}
+      >
+        {size !== "thumb" && t.series.progress(progress.have, progress.total)}
+      </span>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/** En la lista: un pedazo de cinta con "5/5" escrito con fibrón. */
+function ClosedTape({ progress, className }: { progress: Progress; className?: string }) {
+  const { t } = useI18n();
+  const label = useCompleteLabel(progress);
+  return (
+    <span title={label} className={cn("tape inline-block -rotate-3 px-2 pt-[3px] pb-0.5 text-xs leading-none shadow-[0_1px_2px_rgb(0_0_0/25%)]", className)}>
+      <span aria-hidden>{t.series.progress(progress.have, progress.total)}</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -107,7 +133,14 @@ export function ItemCardBody({
             selected && "ring-3 ring-marker ring-offset-2 ring-offset-background",
           )}
         />
-        {progress?.complete && <CompleteTape compact={small} className={cn("absolute rotate-3", small ? "-top-1 -right-1" : "-top-1.5 -right-1.5")} />}
+        {progress?.complete && (
+          // Se mueve con la tapa al pasar el mouse: la cinta está pegada a la caja.
+          <ClosedCorner
+            progress={progress}
+            size={small ? "sm" : "md"}
+            className={cn("transition duration-200 ease-out", !lifted && "group-hover/card:-translate-y-1")}
+          />
+        )}
         {striking && <Strike />}
       </div>
       <div className={cn("grid gap-0.5 leading-snug", small ? "mt-1 text-[0.6875rem]" : "mt-2 text-[0.8125rem]", striking && "line-through decoration-marker-red decoration-2")}>
@@ -144,6 +177,7 @@ function ItemRowBody({ item, striking, selected, caption }: { item: VaultItem; s
             <Sticker color={sticker.color} className="size-2" />
           </div>
         )}
+        {progress?.complete && <ClosedCorner progress={progress} size="thumb" />}
         {striking && <Strike />}
       </div>
       <div className={cn("grid min-w-0 flex-1 text-sm leading-snug", striking && "line-through decoration-marker-red decoration-2")}>
@@ -154,7 +188,7 @@ function ItemRowBody({ item, striking, selected, caption }: { item: VaultItem; s
         </p>
       </div>
       {progress?.complete ? (
-        <CompleteTape className="shrink-0 -rotate-2" />
+        <ClosedTape progress={progress} className="shrink-0" />
       ) : progress ? (
         <SeasonCount progress={progress} className="text-xs font-semibold text-foreground/70" />
       ) : null}
@@ -196,9 +230,13 @@ function SpineBody({ item, striking, selected }: { item: VaultItem; striking: bo
     >
       {!parcel && <Sticker color={sticker.color} className="size-2.5 shrink-0" />}
       {progress?.complete && (
-        <span title={t.series.complete} className="mt-1 grid size-3.5 shrink-0 place-items-center rounded-[2px] bg-tape text-tape-ink">
-          <Check className="size-2.5" strokeWidth={3.5} aria-hidden />
-          <span className="sr-only">{t.series.completeAria}</span>
+        // La cinta que cierra la caja, cruzando el lomo de lado a lado.
+        <span
+          title={progress.kind === "saga" ? t.series.sagaCompleteAria : t.series.completeAria}
+          // El borde la separa de los lomos claros, que son casi del color de la cinta.
+          className="absolute inset-x-[-2px] top-[21px] h-3.5 -rotate-[4deg] border-y border-black/25 bg-tape shadow-[0_1px_3px_rgb(0_0_0/45%)]"
+        >
+          <span className="sr-only">{progress.kind === "saga" ? t.series.sagaCompleteAria : t.series.completeAria}</span>
         </span>
       )}
       <span

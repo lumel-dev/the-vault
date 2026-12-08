@@ -286,7 +286,7 @@ const en: Messages = {
     containerName: "60 characters at most",
     badKind: "Unknown shape",
     badType: "Unknown type",
-    login: "Wrong email or password",
+    login: "Wrong email or password. If you failed several times, wait 15 minutes.",
     signupClosed: "Sign-up is closed",
     emailTaken: "There's already an account with that email",
     badEmail: "Invalid email",

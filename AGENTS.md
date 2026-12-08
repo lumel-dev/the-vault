@@ -63,6 +63,12 @@ contrato; uno que lo cambia, lo actualiza.
 - **Todo se filtra por `userId` de la sesión** (`requireUserId()` en `src/lib/auth/session.ts`).
   Nunca se confía en un id de usuario ni de contenedor que mande el browser: `checkContainer` en
   `src/lib/actions/items.ts` verifica que el contenedor sea del mismo usuario.
+- **Login** (`src/lib/auth/credentials.ts`): 5 intentos por email cada 15 minutos, en memoria
+  (`src/lib/rate-limit.ts`, el mismo de erp-base y mywallet: con varias instancias el límite se
+  multiplica). El error es el mismo para contraseña incorrecta y para el límite, para no confirmar
+  qué cuentas existen. `PASSWORD_MIN` (`src/lib/auth/rules.ts`) vale sólo para contraseñas nuevas:
+  el login acepta cualquier largo, así que las cuentas viejas con contraseñas más cortas siguen
+  entrando.
 - **Contenedores** (`shelves`): `kind` es `shelf`, `box` o `cabinet` (`src/lib/containers.ts`).
   Borrar un contenedor deja todo sin ubicar.
 - **Los estantes no se guardan, se calculan.** Estanterías y muebles miden 80 cm

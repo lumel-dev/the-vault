@@ -293,7 +293,7 @@ const es = {
     containerName: "Máximo 60 caracteres",
     badKind: "Forma desconocida",
     badType: "Tipo desconocido",
-    login: "Email o contraseña incorrectos",
+    login: "Email o contraseña incorrectos. Si fallaste varias veces, esperá 15 minutos.",
     signupClosed: "El registro está cerrado",
     emailTaken: "Ya hay una cuenta con ese email",
     badEmail: "Email inválido",

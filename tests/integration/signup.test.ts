@@ -26,22 +26,22 @@ describe("registro", { skip: sinBase }, () => {
     delete process.env.TEST_ACCEPT_LANGUAGE;
   });
 
-  it("acepta una contraseña de 8 caracteres", async () => {
-    const res = await signupAction(undefined, form("12345678"));
+  it("acepta una contraseña de 10 caracteres", async () => {
+    const res = await signupAction(undefined, form("1234567890"));
     assert.equal(res, undefined);
     const [u] = await db.select({ locale: users.locale }).from(users).where(eq(users.email, "nueva@example.com"));
     assert.ok(u, "se creó la cuenta");
   });
 
-  it("rechaza una de 7, con el mensaje en el idioma del navegador", async () => {
-    assert.deepEqual(await signupAction(undefined, form("1234567")), { error: "La contraseña tiene que tener al menos 8 caracteres" });
+  it("rechaza una de 9, con el mensaje en el idioma del navegador", async () => {
+    assert.deepEqual(await signupAction(undefined, form("123456789")), { error: "La contraseña tiene que tener al menos 10 caracteres" });
     process.env.TEST_ACCEPT_LANGUAGE = "en-US";
-    assert.deepEqual(await signupAction(undefined, form("1234567")), { error: "The password needs at least 8 characters" });
+    assert.deepEqual(await signupAction(undefined, form("123456789")), { error: "The password needs at least 10 characters" });
   });
 
   it("la cuenta nueva arranca en el idioma del navegador", async () => {
     process.env.TEST_ACCEPT_LANGUAGE = "en-US,en;q=0.9";
-    await signupAction(undefined, form("12345678", "english@example.com"));
+    await signupAction(undefined, form("1234567890", "english@example.com"));
     const [u] = await db.select({ locale: users.locale }).from(users).where(eq(users.email, "english@example.com"));
     assert.equal(u.locale, "en");
   });

@@ -39,8 +39,10 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
   tipo.
 - **Número de inventario** correlativo por usuario (N.º 0142), escrito en el lomo: sirve para
   anotarlo en el objeto real. No se reutiliza al borrar.
-- **Alta desde TMDB**: buscás el título y vienen nombre, año, género, sinopsis, dirección y tapa
-  (de a 12 resultados; "Ver más" trae los siguientes, también en libros y discos).
+- **Alta desde los catálogos**: escribís el título y se busca a la vez en películas y series
+  (TMDB), libros (Open Library) y discos (MusicBrainz), agrupados; al elegir uno se pone solo el
+  tipo y el sticker, y vienen nombre, año, género, sinopsis, dirección o autor y tapa (de a 12 por
+  grupo; "Ver más" trae los siguientes).
   En una serie elegís una o varias temporadas (cada una con su propia tapa); en una película de
   una saga podés marcar también las otras de la saga; en libros y discos, varios resultados. Todo
   entra con un solo "Agregar". "Agregar y cargar otro" deja el lugar y el formato para seguir

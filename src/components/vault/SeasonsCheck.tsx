@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { tvSeasonsAction } from "@/lib/actions/tmdb";
 import { missingSeasons, storedSeasons, type StoredSeason } from "@/lib/seasons";
@@ -26,7 +27,21 @@ function seasonsOf(tvId: number): Promise<StoredSeason[] | null> {
  * la colección (estén en el contenedor que estén), no sólo la que está elegida. Usa lo guardado en
  * `series_seasons` (`known`) y sólo si todavía no está le pregunta a TMDB.
  */
-export function SeasonsCheck({ tvId, owned, known }: { tvId: number; owned: Set<number>; known?: StoredSeason[] }) {
+export function SeasonsCheck({
+  tvId,
+  owned,
+  known,
+  onAdd,
+  adding,
+}: {
+  tvId: number;
+  owned: Set<number>;
+  known?: StoredSeason[];
+  /** Agregar una temporada que falta, sin pasar por el formulario. */
+  onAdd: (season: StoredSeason) => void;
+  /** Las que se están agregando (esperando la tapa de TMDB). */
+  adding: Set<number>;
+}) {
   const [fetched, setState] = useState<{ id: number; seasons: StoredSeason[] | null } | null>(null);
   const { t } = useI18n();
   const state = known ? { id: tvId, seasons: known } : fetched;
@@ -58,19 +73,35 @@ export function SeasonsCheck({ tvId, owned, known }: { tvId: number; owned: Set<
       <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={t.panel.seasons}>
         {aired.map((s) => {
           const has = owned.has(s.n);
+          const title = `${t.season(String(s.n))}${s.year ? ` (${s.year})` : ""}${has ? "" : t.panel.seasonMissingTitle}`;
+          const chip = "grid h-7 min-w-9 place-items-center rounded px-1.5 text-xs font-semibold tabular-nums";
+          if (has) {
+            return (
+              <li key={s.n} title={title} className={cn(chip, "bg-marker text-on-marker")}>
+                <span>
+                  {t.seasonShort(s.n)}
+                  <span className="sr-only">{t.panel.seasonHave}</span>
+                </span>
+              </li>
+            );
+          }
+          // La que falta se agrega desde acá: al pasar el mouse (o al enfocarla) aparece el "+".
           return (
-            <li
-              key={s.n}
-              title={`${t.season(String(s.n))}${s.year ? ` (${s.year})` : ""}${has ? "" : t.panel.seasonMissingTitle}`}
-              className={cn(
-                "grid h-7 min-w-9 place-items-center rounded px-1.5 text-xs font-semibold tabular-nums",
-                has ? "bg-marker text-on-marker" : "border-2 border-dashed border-marker-red text-marker-red",
-              )}
-            >
-              <span>
+            <li key={s.n}>
+              <button
+                type="button"
+                onClick={() => onAdd(s)}
+                disabled={adding.has(s.n)}
+                title={t.panel.addSeason(s.n)}
+                aria-label={`${title}. ${t.panel.addSeason(s.n)}`}
+                className={cn(
+                  chip,
+                  "group/add flex gap-0.5 border-2 border-dashed border-marker-red text-marker-red transition-colors hover:border-solid hover:bg-marker-red hover:text-white focus-visible:border-solid focus-visible:bg-marker-red focus-visible:text-white disabled:animate-pulse",
+                )}
+              >
+                <Plus className="hidden size-3 group-hover/add:block group-focus-visible/add:block" strokeWidth={3} aria-hidden />
                 {t.seasonShort(s.n)}
-                <span className="sr-only">{has ? t.panel.seasonHave : t.panel.seasonMissing}</span>
-              </span>
+              </button>
             </li>
           );
         })}

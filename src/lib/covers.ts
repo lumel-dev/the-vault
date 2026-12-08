@@ -13,8 +13,10 @@ const TMDB_PATH = /^\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/;
 const OPENLIBRARY_ID = /^\d{1,12}$/;
 /** El MBID de un release group de MusicBrainz (la tapa la sirve Cover Art Archive). */
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** El id de una tapa subida a mano (tabla `covers`): también un UUID. */
+const UPLOAD_ID = MBID;
 
-export const COVER_SOURCES = ["tmdb", "openlibrary", "coverartarchive"] as const;
+export const COVER_SOURCES = ["tmdb", "openlibrary", "coverartarchive", "upload"] as const;
 export type CoverSource = (typeof COVER_SOURCES)[number];
 
 export function isValidCover(source: string | null | undefined, ref: string | null | undefined): boolean {
@@ -22,6 +24,7 @@ export function isValidCover(source: string | null | undefined, ref: string | nu
   if (source === "tmdb") return TMDB_PATH.test(ref);
   if (source === "openlibrary") return OPENLIBRARY_ID.test(ref);
   if (source === "coverartarchive") return MBID.test(ref);
+  if (source === "upload") return UPLOAD_ID.test(ref);
   return false;
 }
 
@@ -38,6 +41,9 @@ export function coverUrl(source: string | null | undefined, ref: string | null |
       return `https://covers.openlibrary.org/b/id/${ref}-${OPENLIBRARY_SIZES[size]}.jpg`;
     case "coverartarchive":
       return `https://coverartarchive.org/release-group/${ref}/front-${CAA_SIZES[size]}`;
+    case "upload":
+      // Una sola medida: ya llega achicada al subirla.
+      return `/api/tapas/${ref}`;
     default:
       return `https://image.tmdb.org/t/p/${TMDB_SIZES[size]}${ref}`;
   }

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
 import { messages, type Locale } from "@/lib/i18n";
 import { getUserLocale } from "@/lib/i18n/server";
-import { movieDetails, searchTmdb, tvSeasons, type TmdbResult, type TmdbSeason } from "@/lib/tmdb";
+import { movieDetails, sagaMovies, searchTmdb, tvSeasons, type SagaMovie, type TmdbResult, type TmdbSeason } from "@/lib/tmdb";
 import type { ResultsPage } from "@/lib/results-page";
 import type { ActionResult } from "./items";
 
@@ -32,6 +32,11 @@ export async function searchTmdbAction(kind: "movie" | "tv", query: string, offs
 export async function tvSeasonsAction(tvId: number): Promise<ActionResult<{ posterPath: string | null; genre: string | null; seasons: TmdbSeason[] }>> {
   const id = z.number().int().positive().parse(tvId);
   return run((locale) => tvSeasons(id, locale));
+}
+
+export async function sagaMoviesAction(sagaId: number): Promise<ActionResult<{ name: string; movies: SagaMovie[] }>> {
+  const id = z.number().int().positive().parse(sagaId);
+  return run((locale) => sagaMovies(id, locale));
 }
 
 export async function movieDetailsAction(movieId: number): Promise<ActionResult<{ director: string | null; genre: string | null; sagaId: string | null }>> {

@@ -1,7 +1,7 @@
 "use client";
 
-import { Check } from "lucide-react";
-import { partTitle, releasedParts, sagaName, type Saga } from "@/lib/sagas";
+import { Check, Plus } from "lucide-react";
+import { partTitle, releasedParts, sagaName, type Saga, type SagaPart } from "@/lib/sagas";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +10,20 @@ import { cn } from "@/lib/utils";
  * colección. Lo mismo que `SeasonsCheck` para las series, pero con títulos: "T3" alcanza para una
  * temporada; para una película no.
  */
-export function SagaCheck({ saga, owned, current }: { saga: Saga; owned: Set<string>; current: string }) {
+export function SagaCheck({
+  saga,
+  owned,
+  current,
+  onAdd,
+  adding,
+}: {
+  saga: Saga;
+  owned: Set<string>;
+  current: string;
+  /** Agregar una película que falta, sin pasar por el formulario. */
+  onAdd: (part: SagaPart) => void;
+  adding: Set<string>;
+}) {
   const { t, locale } = useI18n();
   const parts = releasedParts(saga);
   if (!parts.length) return null;
@@ -30,7 +43,7 @@ export function SagaCheck({ saga, owned, current }: { saga: Saga; owned: Set<str
         {parts.map((p) => {
           const has = owned.has(p.id);
           return (
-            <li key={p.id} className={cn("flex items-center gap-2 text-xs", p.id === current && "font-semibold")}>
+            <li key={p.id} className={cn("group/row flex min-h-6 items-center gap-2 text-xs", p.id === current && "font-semibold")}>
               <span
                 aria-hidden
                 className={cn(
@@ -44,7 +57,23 @@ export function SagaCheck({ saga, owned, current }: { saga: Saga; owned: Set<str
                 {partTitle(p, locale)}
                 <span className="sr-only">{has ? t.series.sagaHave : t.series.sagaMissingMark}</span>
               </span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">{p.year}</span>
+              {has ? (
+                <span className="shrink-0 text-muted-foreground tabular-nums">{p.year}</span>
+              ) : (
+                // La que falta se agrega desde acá: al pasar el mouse el año deja lugar a "+ Agregar".
+                <button
+                  type="button"
+                  onClick={() => onAdd(p)}
+                  disabled={adding.has(p.id)}
+                  aria-label={t.series.addMovie(partTitle(p, locale))}
+                  title={t.series.addMovie(partTitle(p, locale))}
+                  className="flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-muted-foreground tabular-nums transition-colors hover:bg-marker-red hover:text-white focus-visible:bg-marker-red focus-visible:text-white disabled:animate-pulse"
+                >
+                  <Plus className="hidden size-3 group-hover/row:block group-focus-within/row:block" strokeWidth={3} aria-hidden />
+                  <span className="group-hover/row:hidden group-focus-within/row:hidden">{p.year}</span>
+                  <span className="hidden font-semibold group-hover/row:inline group-focus-within/row:inline">{t.common.add}</span>
+                </button>
+              )}
             </li>
           );
         })}

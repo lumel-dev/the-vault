@@ -13,6 +13,7 @@
  */
 import type { ItemTranslations } from "@/lib/db/schema";
 import { isValidCover } from "@/lib/covers";
+import { findDuplicate } from "@/lib/duplicates";
 import type { Messages } from "@/lib/i18n";
 import { cleanAttributes } from "@/lib/item-types";
 import type { VaultItem, VaultShelf, VaultStickerRow } from "@/lib/queries";
@@ -240,8 +241,13 @@ export function validateOp(data: VaultData, op: Op, t: Messages): string | null 
         const field = parsed.error.issues[0]?.path[0];
         return field === "name" ? t.errors.nameMissing : field === "type" ? t.errors.badType : t.errors.invalid;
       }
-      if (!pickSticker(data.stickers, parsed.data.stickerId, parsed.data.type)) return t.errors.stickerMissing;
+      const sticker = pickSticker(data.stickers, parsed.data.stickerId, parsed.data.type);
+      if (!sticker) return t.errors.stickerMissing;
       if (parsed.data.shelfId && !data.shelves.some((s) => s.id === parsed.data.shelfId)) return t.errors.containerMissing;
+      // Lo que ya está no se carga de nuevo. `op.id` se excluye: es el que se edita, o el mismo
+      // alta que vuelve a pasar (crear es idempotente por id).
+      const twin = findDuplicate({ ...parsed.data, type: sticker.base, attributes: cleanAttributes(sticker.base, parsed.data.attributes) }, data.items, op.id);
+      if (twin) return t.errors.duplicateItem(twin.name);
       return null;
     }
     case "deleteItem":

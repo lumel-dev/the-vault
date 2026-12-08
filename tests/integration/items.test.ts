@@ -209,6 +209,24 @@ describe("items", { skip: sinBase }, () => {
     assert.equal(data.unshelved, 1);
   });
 
+  it("no deja cargar dos veces lo mismo, ni editar algo para que quede repetido", async () => {
+    ok(await createItem({ type: "movie", name: "Matrix", externalSource: "tmdb", externalId: "movie:603" }));
+    const otra = await createItem({ type: "movie", name: "The Matrix", externalSource: "tmdb", externalId: "movie:603" });
+    assert.equal(otra.ok, false);
+    const aMano = await createItem({ type: "movie", name: "matrix" });
+    assert.equal(aMano.ok, false);
+    // Otra temporada de la misma serie sí; la misma, no.
+    ok(await createItem({ type: "series", name: "Lost", attributes: { season: "1" } }));
+    ok(await createItem({ type: "series", name: "Lost", attributes: { season: "2" } }));
+    assert.equal((await createItem({ type: "series", name: "Lost", attributes: { season: "2" } })).ok, false);
+    // Editar algo para que sea igual a otro tampoco.
+    const alien = await nuevo("Alien");
+    assert.equal((await updateItem(alien, { type: "movie", name: "MATRIX" })).ok, false);
+    // Lo de otro usuario no cuenta.
+    sesionComo(beto);
+    ok(await createItem({ type: "movie", name: "Matrix" }));
+  });
+
   it("no deja dos contenedores con el mismo nombre", async () => {
     ok(await createShelf({ name: "Living" }));
     assert.equal((await createShelf({ name: "Living", kind: "box" })).ok, false);

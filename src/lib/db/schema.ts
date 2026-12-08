@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  customType,
   index,
   integer,
   jsonb,
@@ -102,7 +103,8 @@ export const items = pgTable(
     model: text("model"),
     attributes: jsonb("attributes").$type<ItemAttributes>().notNull().default({}),
     translations: jsonb("translations").$type<ItemTranslations>().notNull().default({}),
-    // La tapa nunca se guarda: se guarda de dónde pedirla (ej. "tmdb" + "/abc.jpg").
+    // De dónde pedir la tapa (ej. "tmdb" + "/abc.jpg"). Las de catálogo no se guardan; una tapa
+    // subida a mano es "upload" + el id de su fila en `covers`.
     coverSource: text("cover_source"),
     coverRef: text("cover_ref"),
     // El registro en la API de origen (ej. "tmdb" + "movie:603").
@@ -127,6 +129,25 @@ export const items = pgTable(
     index("items_search_trgm_idx").using("gin", sql`${t.searchText} gin_trgm_ops`),
   ],
 );
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
+
+/**
+ * Las tapas subidas a mano, para lo que no está en ningún catálogo (o tiene otra tapa). Llegan
+ * achicadas desde el browser (WebP de hasta 800 px de alto, unas decenas de KB) y se sirven desde
+ * `/api/tapas/<id>`, sólo a su dueño. Se borran con el objeto o cuando el objeto cambia de tapa.
+ */
+export const covers = pgTable("covers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  contentType: text("content_type").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /**
  * Las temporadas que tiene cada serie según TMDB, para saber al toque si una serie está completa

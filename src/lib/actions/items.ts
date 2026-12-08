@@ -10,12 +10,14 @@ import { db } from "@/lib/db";
 import { items, shelves, stickers, users, type ItemTranslations } from "@/lib/db/schema";
 import { messages, type Messages } from "@/lib/i18n";
 import { getUserLocale } from "@/lib/i18n/server";
+import { findDuplicate } from "@/lib/duplicates";
 import { cleanAttributes } from "@/lib/item-types";
 import { ensureStickers, listSagas } from "@/lib/queries";
 import type { SagaCatalog } from "@/lib/sagas";
 import { ensureMovieSaga } from "@/lib/sagas-catalog";
 import { clientId, EXTERNAL_ID, itemSchema, type ItemInput } from "@/lib/schemas";
 import { siblingIndex } from "@/lib/siblings";
+import { dropUploadedCover } from "@/lib/uploaded-covers";
 import { tmdbEnabled, tmdbTranslations } from "@/lib/tmdb";
 
 export type { ActionResult } from "@/lib/action-result";
@@ -89,6 +91,22 @@ function toValues(data: z.output<typeof itemSchema>) {
     externalSource: externalOk ? data.externalSource! : null,
     externalId: externalOk ? data.externalId! : null,
   };
+}
+
+/** Que no se cargue dos veces lo mismo (misma regla que el formulario: `src/lib/duplicates.ts`). */
+async function checkDuplicate(
+  userId: string,
+  values: ReturnType<typeof toValues>,
+  translations: ItemTranslations,
+  t: Messages,
+  exceptId?: string,
+): Promise<void> {
+  const mine = await db
+    .select({ id: items.id, type: items.type, name: items.name, externalId: items.externalId, attributes: items.attributes, translations: items.translations })
+    .from(items)
+    .where(and(eq(items.userId, userId), eq(items.type, values.type)));
+  const twin = findDuplicate({ ...values, translations }, mine, exceptId);
+  if (twin) throw new UserError(t.errors.duplicateItem(twin.name));
 }
 
 /**
@@ -175,6 +193,7 @@ export async function createItem(input: ItemInput, id?: string): Promise<ActionR
     const values = { ...toValues({ ...parsed.data, type: sticker.base as typeof parsed.data.type }), stickerId: sticker.id };
     // TMDB se consulta antes de abrir la transacción: no tiene sentido tenerla abierta esperando la red.
     const translations = await buildTranslations(values, locale, null);
+    await checkDuplicate(userId, values, translations, t);
     const sagas = await sagasForPlacement(userId, values.type, values.externalId, parsed.data.shelfId);
     const row = await db.transaction(async (tx) => {
       await checkContainer(userId, parsed.data.shelfId, t, tx);
@@ -203,7 +222,14 @@ export async function updateItem(id: string, input: ItemInput): Promise<ActionRe
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, t) };
   return guard(t, async () => {
     const [current] = await db
-      .select({ externalId: items.externalId, attributes: items.attributes, translations: items.translations, shelfId: items.shelfId })
+      .select({
+        externalId: items.externalId,
+        attributes: items.attributes,
+        translations: items.translations,
+        shelfId: items.shelfId,
+        coverSource: items.coverSource,
+        coverRef: items.coverRef,
+      })
       .from(items)
       .where(and(eq(items.id, id), eq(items.userId, userId)))
       .limit(1);
@@ -215,6 +241,7 @@ export async function updateItem(id: string, input: ItemInput): Promise<ActionRe
       season: current.attributes.season,
       translations: current.translations,
     });
+    await checkDuplicate(userId, values, translations, t, id);
     await checkContainer(userId, parsed.data.shelfId, t);
     // Si cambió de lugar, llega como cualquier cosa que llega ahí; si no, conserva su lugar.
     const moved = current.shelfId !== parsed.data.shelfId;
@@ -224,6 +251,7 @@ export async function updateItem(id: string, input: ItemInput): Promise<ActionRe
       .where(and(eq(items.id, id), eq(items.userId, userId)))
       .returning({ id: items.id });
     if (!updated.length) throw new UserError(t.errors.itemMissing);
+    if (current.coverRef !== values.coverRef) await dropUploadedCover(userId, current.coverSource, current.coverRef);
     if (moved) {
       const sagas = await sagasForPlacement(userId, values.type, values.externalId, parsed.data.shelfId);
       await db.transaction((tx) => besideSiblings(tx, userId, id, parsed.data.shelfId, values, sagas, t));
@@ -239,8 +267,9 @@ export async function deleteItem(id: string): Promise<ActionResult> {
     const deleted = await db
       .delete(items)
       .where(and(eq(items.id, id), eq(items.userId, userId)))
-      .returning({ id: items.id });
+      .returning({ id: items.id, coverSource: items.coverSource, coverRef: items.coverRef });
     if (!deleted.length) throw new UserError(t.errors.itemMissing);
+    await dropUploadedCover(userId, deleted[0].coverSource, deleted[0].coverRef);
     revalidatePath("/");
     return undefined;
   });

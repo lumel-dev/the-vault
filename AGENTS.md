@@ -107,9 +107,27 @@ contrato; uno que lo cambia, lo actualiza.
 - **`items` es una sola tabla para todos los tipos.** Lo propio de cada tipo va en `attributes`
   (JSONB, `Record<string, string>`), definido en `src/lib/item-types.ts`. `cleanAttributes`
   descarta todo lo que el tipo no declara.
-- **Las tapas no se guardan.** `cover_source` + `cover_ref` (hoy sólo `tmdb` + path) y
-  `src/lib/covers.ts` arma la URL. `isValidCover` rechaza URLs completas. `images.unoptimized`
-  está a propósito: el optimizador de Next cachearía las tapas en el disco del contenedor.
+- **Las tapas de catálogo no se guardan.** `cover_source` + `cover_ref` (`tmdb`, `openlibrary`,
+  `coverartarchive`) y `src/lib/covers.ts` arma la URL. `isValidCover` rechaza URLs completas.
+  `images.unoptimized` está a propósito: el optimizador de Next cachearía las tapas en el disco del
+  contenedor.
+- **Las tapas subidas a mano sí** (`upload` + el id de la fila en `covers`, bytea). El browser las
+  achica antes (`shrinkImage`: 800 px, WebP o JPG en Safari) porque una server action acepta hasta
+  1 MB; `uploadCoverAction` mira el tipo por los primeros bytes, no por lo que dice el browser. Se
+  sirven en `/api/tapas/<id>` sólo a su dueño, `immutable`. Se borran al borrar el objeto o
+  cambiarle la tapa (`dropUploadedCover`, que es `server-only` y **no** una action: recibe el
+  usuario). Una subida y después cancelada queda huérfana: pesa decenas de KB. El service worker
+  no cachea `/api/*`, así que sin señal se ven sólo si el browser ya las tenía en su caché.
+- **Nada repetido** (`src/lib/duplicates.ts`, una regla para el formulario, `validateOp` y el
+  server): mismo tipo y misma temporada, y mismo id de catálogo si los dos lo tienen; si no, el
+  mismo nombre normalizado en cualquier idioma guardado. El server lo vuelve a chequear en
+  `createItem`/`updateItem` contra los objetos del usuario de ese tipo.
+- **Agregar varios** (`ItemForm`): el buscador elige el objeto del formulario y además una lista de
+  `Extra` (otras temporadas, otras películas de la saga vía `sagaMoviesAction`, otros libros o
+  discos). Cada extra es un `createItem` propio con el mismo sticker y lugar; las temporadas
+  (`sameWork`) heredan formato, género y sinopsis del formulario. Los extras son del buscador que
+  los eligió (`pickerKey`): al cambiar de tipo o "cargar otro" se descartan. Desde la ficha,
+  `ItemPanel` agrega una temporada o película que falta copiando sticker, lugar y formato.
 - **Tapas y CORS**: todas las `<img>` de tapas van con `crossOrigin="anonymous"`. TMDB sólo manda
   `Access-Control-Allow-Origin` cuando el pedido trae `Origin`; si un `<img>` común cachea la
   copia sin el header, la textura del 3D queda bloqueada. `Cover` y `useCover` reintentan una vez

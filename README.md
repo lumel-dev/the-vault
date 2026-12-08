@@ -11,9 +11,10 @@ mostrando la tapa. **Grilla** es la vista plana, para cargar y buscar rápido: e
 va separada por contenedor, y se puede ver con tapas grandes, tapas chicas, en lista o como lomos
 parados en un estante (con el alto real de cada cosa).
 
-Las tapas no se guardan en ningún lado: se piden en vivo a [TMDB](https://www.themoviedb.org)
-con la referencia que guarda la base. Lo que no tiene tapa se ve como una caja negra con el
-nombre escrito en una cinta.
+Las tapas de los catálogos no se guardan en ningún lado: se piden en vivo a
+[TMDB](https://www.themoviedb.org), Open Library o Cover Art Archive con la referencia que guarda la
+base. Lo que no está en ningún catálogo se carga a mano, con una foto propia como tapa (se guarda
+achicada en la base) o sin tapa: se ve como una caja negra con el nombre escrito en una cinta.
 
 Next.js 16 (App Router, React Compiler), three.js con React Three Fiber, Postgres con Drizzle,
 Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
@@ -40,8 +41,16 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
   anotarlo en el objeto real. No se reutiliza al borrar.
 - **Alta desde TMDB**: buscás el título y vienen nombre, año, género, sinopsis, dirección y tapa
   (de a 12 resultados; "Ver más" trae los siguientes, también en libros y discos).
-  En una serie elegís la temporada, que tiene su propia tapa. "Agregar y cargar otro" deja el
-  lugar y el formato para seguir cargando.
+  En una serie elegís una o varias temporadas (cada una con su propia tapa); en una película de
+  una saga podés marcar también las otras de la saga; en libros y discos, varios resultados. Todo
+  entra con un solo "Agregar". "Agregar y cargar otro" deja el lugar y el formato para seguir
+  cargando.
+- **Nada repetido**: no se puede cargar dos veces lo mismo. Lo que salió de un catálogo se compara
+  por su id ahí (dos "Dune" distintas son dos películas); lo cargado a mano, por el nombre, sin
+  importar mayúsculas ni acentos y en cualquier idioma. En una serie cuenta la temporada. En los
+  resultados, lo que ya tenés aparece marcado "Ya está".
+- **Tapa propia**: "Subir una tapa" en el formulario, para lo que no está en ningún catálogo o
+  para cambiar la de TMDB por una foto tuya. Necesita señal.
 - **Arrastrar**: en el mueble, un lomo se lleva a otro estante o caja y cae en el hueco que marca
   la raya roja; en la grilla, una tapa se suelta sobre un contenedor o entre las demás. En el
   celular se mantiene apretado para arrastrar. Con teclado, en la grilla: espacio levanta,
@@ -61,7 +70,8 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
 - **Series y sagas completas de un vistazo**: en la grilla, cada temporada de una serie que tenés
   entera, o cada película de una saga completa, lleva una cinta "✓ COMPLETA" en la tapa (un tilde
   en la vista de lomos), y las incompletas dicen cuántas tenés ("3/6"). La ficha dice cuáles
-  faltan. Cuenta lo que ya salió según TMDB (una película anunciada sin fecha no cuenta), esté en
+  faltan, y una temporada o película que falta se agrega desde ahí: al pasar el mouse aparece el
+  "+" (se puede deshacer). Cuenta lo que ya salió según TMDB (una película anunciada sin fecha no cuenta), esté en
   el contenedor que esté. Las temporadas y las sagas se consultan en segundo plano y se vuelven a
   consultar cada tanto, así que una temporada o una secuela nueva aparece sola como faltante. Sólo
   cuenta lo vinculado a TMDB.

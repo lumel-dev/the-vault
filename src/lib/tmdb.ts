@@ -198,7 +198,28 @@ export async function movieSagaId(movieId: number): Promise<number | null> {
 
 interface RawCollection {
   name?: string;
-  parts?: { id: number; title?: string; release_date?: string }[];
+  parts?: { id: number; title?: string; release_date?: string; overview?: string; poster_path?: string | null }[];
+}
+
+export interface SagaMovie {
+  externalId: string;
+  title: string;
+  year: string | null;
+  overview: string | null;
+  posterPath: string | null;
+}
+
+/**
+ * Las películas de una saga en el idioma de quien carga, en orden de estreno, para sumar varias
+ * de una vez desde el formulario. Las que no tienen fecha (anunciadas) quedan afuera.
+ */
+export async function sagaMovies(collectionId: number, locale: Locale): Promise<{ name: string; movies: SagaMovie[] }> {
+  const data = await tmdbGet<RawCollection>(`/collection/${collectionId}`, locale);
+  const movies = (data.parts ?? [])
+    .filter((p) => yearOf(p.release_date))
+    .sort((a, b) => (a.release_date ?? "").localeCompare(b.release_date ?? ""))
+    .map((p) => ({ externalId: `movie:${p.id}`, title: p.title ?? "", year: yearOf(p.release_date), overview: p.overview?.trim() || null, posterPath: p.poster_path ?? null }));
+  return { name: data.name ?? "", movies };
 }
 
 /** Una saga con sus películas (año y título en cada idioma de la app). */

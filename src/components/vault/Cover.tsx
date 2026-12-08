@@ -20,7 +20,8 @@ interface Props {
 /**
  * La tapa de un objeto, en proporción de caja de DVD (2:3). Sin tapa (o si TMDB no la sirve) se
  * dibuja la caja vacía: plástico negro con el nombre escrito en un pedazo de cinta y el sticker
- * del tipo, que es como se rotula en casa algo que no tiene tapa. La app nunca guarda imágenes.
+ * del tipo, que es como se rotula en casa algo que no tiene tapa. Las de catálogo se piden en vivo;
+ * sólo las subidas a mano se guardan (`/api/tapas`).
  */
 export function Cover({ type, stickerColor, name, coverSource, coverRef, size = "md", className }: Props) {
   const url = coverUrl(coverSource, coverRef, size);

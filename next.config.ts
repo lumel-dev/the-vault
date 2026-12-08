@@ -17,15 +17,20 @@ const buildId = String(Date.now());
  *   desarrollo**: los usa el refresco en caliente de Next, no la app.
  * - `static.cloudflareinsights.com` / `cloudflareinsights.com`: el beacon de Web Analytics que
  *   Cloudflare inyecta si está prendido en la zona.
+ * - **Las tapas van también en `connect-src`**: el service worker (`public/sw.js`) las intercepta
+ *   para guardarlas y las pide con `fetch()`, y este CSP también le llega a `sw.js`. Sin estos
+ *   hosts, ninguna tapa de catálogo carga en producción (en dev no hay worker y no se nota). Open
+ *   Library y Cover Art Archive redirigen a archive.org: el destino también tiene que estar.
  */
 const esDev = process.env.NODE_ENV === "development";
+const COVER_HOSTS = "https://image.tmdb.org https://covers.openlibrary.org https://coverartarchive.org https://archive.org https://*.archive.org";
 const CSP = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${esDev ? " 'unsafe-eval'" : ""} https://static.cloudflareinsights.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://cloudflareinsights.com${esDev ? " ws: wss:" : ""}`,
+  `connect-src 'self' https://cloudflareinsights.com ${COVER_HOSTS}${esDev ? " ws: wss:" : ""}`,
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",

@@ -14,6 +14,7 @@ import type { ItemTranslations } from "@/lib/db/schema";
 import type { Saga } from "@/lib/sagas";
 import { emptyPage, PAGE_SIZE, type ResultsPage } from "@/lib/results-page";
 import { LOCALES, TMDB_LANGUAGE, type Locale } from "@/lib/i18n";
+import { matcher, normalize } from "@/lib/search";
 
 const BASE = "https://api.themoviedb.org/3";
 
@@ -116,12 +117,46 @@ interface RawSeason {
   poster_path?: string | null;
 }
 
+interface RawCastMember {
+  name: string;
+  order?: number;
+}
+
 interface RawShow {
   name?: string;
   overview?: string;
   poster_path?: string | null;
   genres?: { name: string }[];
   seasons?: RawSeason[];
+  created_by?: { name: string }[];
+  // El elenco de toda la serie (`credits` es sólo el de la última temporada).
+  aggregate_credits?: { cast?: RawCastMember[] };
+}
+
+/** Cuántos nombres del elenco se guardan: los protagonistas, para encontrar algo por actor. */
+const CAST_SIZE = 5;
+
+/** Una lista de nombres como se guarda en un atributo ("Tom Hanks, Tim Allen"), o `null`. */
+function namesLabel(names: string[]): string | null {
+  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+  // Los atributos se cortan en 200 caracteres: se corta antes, en un nombre entero.
+  let out = "";
+  for (const name of unique) {
+    const next = out ? `${out}, ${name}` : name;
+    if (next.length > 200) break;
+    out = next;
+  }
+  return out || null;
+}
+
+/** Los protagonistas, en el orden de los créditos. */
+export function castLabel(cast: RawCastMember[] | undefined): string | null {
+  const sorted = [...(cast ?? [])].sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+  return namesLabel(sorted.slice(0, CAST_SIZE).map((c) => c.name));
+}
+
+function creatorLabel(show: RawShow): string | null {
+  return namesLabel((show.created_by ?? []).map((c) => c.name));
 }
 
 function mapSeasons(data: RawShow): TmdbSeason[] {
@@ -136,10 +171,27 @@ function mapSeasons(data: RawShow): TmdbSeason[] {
     }));
 }
 
-/** Las temporadas de una serie, sin los "especiales" (temporada 0). Cada una tiene su tapa. */
-export async function tvSeasons(tvId: number, locale: Locale): Promise<{ posterPath: string | null; genre: string | null; seasons: TmdbSeason[] }> {
-  const data = await tmdbGet<RawShow>(`/tv/${tvId}`, locale);
-  return { posterPath: data.poster_path ?? null, genre: genreLabel(data.genres), seasons: mapSeasons(data) };
+export interface TvDetails {
+  posterPath: string | null;
+  genre: string | null;
+  creator: string | null;
+  cast: string | null;
+  seasons: TmdbSeason[];
+}
+
+/**
+ * Las temporadas de una serie, sin los "especiales" (temporada 0), cada una con su tapa, y además
+ * género, creación y elenco.
+ */
+export async function tvSeasons(tvId: number, locale: Locale): Promise<TvDetails> {
+  const data = await tmdbGet<RawShow>(`/tv/${tvId}`, locale, { append_to_response: "aggregate_credits" });
+  return {
+    posterPath: data.poster_path ?? null,
+    genre: genreLabel(data.genres),
+    creator: creatorLabel(data),
+    cast: castLabel(data.aggregate_credits?.cast),
+    seasons: mapSeasons(data),
+  };
 }
 
 /** Los géneros como se guardan: los dos primeros, separados por coma ("Drama, Crimen"). */
@@ -153,16 +205,157 @@ interface RawMovie {
   overview?: string;
   poster_path?: string | null;
   genres?: { name: string }[];
-  credits?: { crew?: { job: string; name: string }[] };
+  credits?: { crew?: { job: string; name: string }[]; cast?: RawCastMember[] };
   belongs_to_collection?: { id: number } | null;
 }
 
-/** Dirección (puede haber más de una persona), géneros y saga de una película, en una sola llamada. */
-export async function movieDetails(movieId: number, locale: Locale): Promise<{ director: string | null; genre: string | null; sagaId: string | null }> {
+export interface MovieDetails {
+  director: string | null;
+  cast: string | null;
+  genre: string | null;
+  sagaId: string | null;
+}
+
+/** Dirección (puede haber más de una persona), elenco, géneros y saga de una película, en una sola llamada. */
+export async function movieDetails(movieId: number, locale: Locale): Promise<MovieDetails> {
   const data = await tmdbGet<RawMovie>(`/movie/${movieId}`, locale, { append_to_response: "credits" });
   const names = (data.credits?.crew ?? []).filter((c) => c.job === "Director").map((c) => c.name);
   const saga = data.belongs_to_collection?.id;
-  return { director: names.length ? names.join(", ") : null, genre: genreLabel(data.genres), sagaId: saga ? String(saga) : null };
+  return {
+    director: names.length ? names.join(", ") : null,
+    cast: castLabel(data.credits?.cast),
+    genre: genreLabel(data.genres),
+    sagaId: saga ? String(saga) : null,
+  };
+}
+
+/**
+ * Elenco (y en una serie, creación) de un título de TMDB, para completar lo que se cargó antes de
+ * que se guardaran. Los nombres no se traducen: el idioma da igual.
+ */
+export async function tmdbCredits(externalId: string): Promise<{ cast: string | null; creator: string | null }> {
+  const match = /^(movie|tv):(\d+)$/.exec(externalId);
+  if (!match) return { cast: null, creator: null };
+  const id = Number(match[2]);
+  if (match[1] === "movie") return { cast: (await movieDetails(id, "es")).cast, creator: null };
+  const show = await tvSeasons(id, "es");
+  return { cast: show.cast, creator: show.creator };
+}
+
+/* -------------------------------------------------------------- por persona */
+
+interface RawCredit {
+  id: number;
+  media_type: "movie" | "tv";
+  title?: string;
+  name?: string;
+  original_title?: string;
+  original_name?: string;
+  release_date?: string;
+  first_air_date?: string;
+  overview?: string;
+  poster_path?: string | null;
+  genre_ids?: number[];
+  vote_count?: number;
+  character?: string;
+  job?: string;
+}
+
+// Noticias, reality y programas de entrevistas: ahí aparece medio mundo "como sí mismo".
+const NOT_SHOWS = new Set([10763, 10764, 10767]);
+const SELF = /^(self|himself|herself|themselves|él mismo|ella misma)\b/i;
+
+/** Lo que una persona hizo y se puede tener en la colección: actuó, dirigió o creó. */
+function countsAsWork(c: RawCredit, asCrew: boolean): boolean {
+  if (c.media_type === "tv" && c.genre_ids?.some((g) => NOT_SHOWS.has(g))) return false;
+  if (asCrew) return c.job === "Director" || c.job === "Creator";
+  return !SELF.test(c.character?.trim() ?? "");
+}
+
+export interface PersonWork extends TmdbResult {
+  /** A quién se encontró ("Tom Hanks"), para el título del grupo. */
+  person: string;
+}
+
+export type PersonResults = ResultsPage<PersonWork>;
+
+/** La popularidad de TMDB que tiene que tener alguien para aparecer buscando una sola palabra ("hanks"). */
+const SINGLE_WORD_POPULARITY = 3;
+
+/** Si el nombre de una persona tiene esas palabras, enteras (la última puede estar a medio tipear). */
+function nameMatches(name: string, terms: string[], partialLast: boolean): boolean {
+  const words = normalize(name).split(/[^a-z0-9ñ]+/);
+  return terms.every((t, i) => (partialLast && i === terms.length - 1 ? words.some((w) => w.startsWith(t)) : words.includes(t)));
+}
+
+/**
+ * Cómo se puede leer lo buscado: todo es un nombre ("tom hanks"), o una parte es el nombre y el
+ * resto, un título ("seven brad pitt", "brad pitt seven"). Primero lo más largo; un nombre partido
+ * tiene al menos dos palabras, para no buscar a cualquiera que se llame "seven".
+ */
+function personReadings(words: string[]): { name: string[]; rest: string[]; partialLast: boolean }[] {
+  const out = [{ name: words, rest: [] as string[], partialLast: true }];
+  if (words.length > 5) return out;
+  for (let k = words.length - 1; k >= 2; k--) {
+    out.push({ name: words.slice(words.length - k), rest: words.slice(0, words.length - k), partialLast: true });
+    out.push({ name: words.slice(0, k), rest: words.slice(k), partialLast: false });
+  }
+  return out;
+}
+
+/** Lo que hizo alguien y se puede tener en la colección, del más conocido al menos. */
+async function personWorks(personId: number, locale: Locale): Promise<TmdbResult[]> {
+  const credits = await tmdbGet<{ cast?: RawCredit[]; crew?: RawCredit[] }>(`/person/${personId}/combined_credits`, locale);
+  const seen = new Set<string>();
+  const works: RawCredit[] = [];
+  for (const [list, asCrew] of [[credits.cast ?? [], false], [credits.crew ?? [], true]] as const) {
+    for (const c of list) {
+      if ((c.media_type !== "movie" && c.media_type !== "tv") || !countsAsWork(c, asCrew)) continue;
+      const key = `${c.media_type}:${c.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      works.push(c);
+    }
+  }
+  works.sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
+  return works.map((c) => mapSearchItem(c.media_type, c));
+}
+
+/**
+ * Las películas y series de una persona (actuación, dirección o creación), de la más conocida a la
+ * menos, de a `PAGE_SIZE`. Se toma la persona más popular cuyo nombre tiene las palabras buscadas,
+ * enteras: así "toy story" no trae a "Story Toyota", y "hanks" trae a Tom Hanks.
+ *
+ * Si una parte es un nombre y otra un título ("seven brad pitt"), el título filtra lo que hizo esa
+ * persona, con la búsqueda de la colección y su tolerancia a errores: "seven" encuentra "Se7en", que
+ * TMDB no encuentra buscando por título (su API no tiene búsqueda difusa).
+ */
+export async function searchTmdbPeople(query: string, locale: Locale, offset = 0): Promise<PersonResults> {
+  const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!words.length) return emptyPage;
+  const readings = personReadings(words);
+  const found = await Promise.all(
+    readings.map((r) => tmdbGet<{ results: { id: number; name: string; popularity?: number }[] }>("/search/person", locale, { query: r.name.join(" "), include_adult: "false" })),
+  );
+  for (const [i, reading] of readings.entries()) {
+    const terms = reading.name.map(normalize);
+    // Con una sola palabra, sólo alguien conocido: si no, "matrix" trae a "Aurora Matrix".
+    const person = found[i].results.find((p) => nameMatches(p.name, terms, reading.partialLast) && (terms.length > 1 || (p.popularity ?? 0) >= SINGLE_WORD_POPULARITY));
+    if (!person) continue;
+    let works = await personWorks(person.id, locale);
+    if (reading.rest.length) {
+      const all = works;
+      const titled = all.map((w, i) => ({ i, name: w.title, aliases: w.originalTitle ? [w.originalTitle] : [], attributes: {} }));
+      // Exacta y difusa a la vez: con sólo la exacta, "seven" se queda con "Seven Years in Tibet" y
+      // no llega a "Se7en". Dentro de lo que hizo una persona, lo difuso casi no mete ruido.
+      const fits = matcher(reading.rest.join(" "));
+      works = fits ? titled.filter(fits).map((x) => all[x.i]) : all;
+      if (!works.length) continue;
+    }
+    const results = works.slice(offset, offset + PAGE_SIZE).map((w) => ({ ...w, person: person.name }));
+    return { results, hasMore: offset + PAGE_SIZE < works.length };
+  }
+  return emptyPage;
 }
 
 /**

@@ -102,6 +102,13 @@ contrato; uno que lo cambia, lo actualiza.
   va junto: temporadas de una serie, películas de una saga (por estreno) o copias del mismo
   título. Lo usan la ubicación en el server, `applyOps` (recibe `sagas`) y `sortItems` (ordenar
   por nombre ubica la saga donde cae su primera película).
+- **Elenco y creación** (`cast`, `creator` en `attributes`): los cinco primeros de los créditos de
+  TMDB (`castLabel`, cortado en 200 caracteres en un nombre entero) y, en las series, `created_by`
+  (el elenco sale de `aggregate_credits`, el de toda la serie). Llegan con `movieDetails` y
+  `tvSeasons` al cargar. Lo cargado antes lo completa `completeCredits` en segundo plano
+  (`VaultApp` la llama al abrir): consulta cada título una vez, lo guarda en `tmdb_credits`
+  (catálogo; nulos = TMDB no tenía nada, no se vuelve a preguntar) y lo copia sólo a los objetos
+  que no lo tienen. Son atributos comunes: "¿Lo tengo?" los encuentra sin nada especial.
 - **Número de inventario**: sale de `users.inventory_seq` (un contador), no de `max()+1`, para que
   borrar el último no lo libere. Único por usuario.
 - **`items` es una sola tabla para todos los tipos.** Lo propio de cada tipo va en `attributes`
@@ -323,6 +330,15 @@ Action"). Con un solo contenedor no hay forma soportada de mantener los ids viej
   con su espera, su descarte de respuestas viejas y su "Ver más". Lo escrito vive en `ItemForm`
   y llega a cada grupo por prop (un efecto dispara la búsqueda). Elegir algo pone el tipo y el
   sticker solos (`choose`); el grupo del tipo elegido va primero.
+- **Búsqueda por persona** (`searchTmdbPeople`, el grupo "Con <persona>"): la API de TMDB no busca
+  por actor ni tiene búsqueda difusa (buscar "seven" no trae "Se7en"). Se prueba lo escrito como
+  nombre y, si no, partido en nombre + título ("seven brad pitt"); el título filtra la filmografía
+  con `matcher` de `src/lib/search.ts`, exacto y difuso a la vez. El nombre tiene que tener las
+  palabras enteras, y con una sola palabra, una popularidad mínima: si no, "toy story" o "matrix"
+  traían a gente que se llama parecido. Fuera de talk shows, noticias, reality y "Self".
+- **MusicBrainz** busca sin campo sólo en el título: `albumQuery` pide cada palabra en
+  `releasegroup` o `artistname`. **No `artist`**: con más de una palabra contesta 503 siempre. Igual
+  da 503 seguido cuando está cargado; `searchAlbums` reintenta dos veces.
 - **Los catálogos traen de a 12 (`PAGE_SIZE`) y "Ver más" pide la tanda siguiente** de la misma
   búsqueda con `offset` (`usePagedResults`, `src/lib/use-paged-results.ts`). TMDB pagina de a 20
   fijo: `searchTmdb` pide las dos páginas que cubre una tanda y corta. Una tanda que llega después

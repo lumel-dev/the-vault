@@ -14,6 +14,15 @@ describe("búsqueda en el browser", () => {
   ];
   const buscar = (q: string) => items.filter(matcher(q)!).map((i) => i.name);
 
+  it("\"seven\" encuentra Se7en, y por actor del elenco", () => {
+    const pelis: Searchable[] = [
+      { name: "Se7en: Los Siete Pecados Capitales", attributes: { cast: "Brad Pitt, Morgan Freeman", director: "David Fincher" } },
+      { name: "Siete almas", attributes: { cast: "Will Smith" } },
+    ];
+    assert.deepEqual(search(pelis, "seven")?.map((i) => i.name), ["Se7en: Los Siete Pecados Capitales"]);
+    assert.deepEqual(search(pelis, "morgan freeman")?.map((i) => i.name), ["Se7en: Los Siete Pecados Capitales"]);
+  });
+
   it("sin importar mayúsculas ni acentos", () => {
     assert.deepEqual(buscar("ACCION"), ["Acción mutante"]);
   });

@@ -13,11 +13,11 @@ import { uploadCoverAction } from "@/lib/actions/covers";
 import { shrinkImage } from "@/lib/shrink-image";
 import type { ItemInput } from "@/lib/schemas";
 import { useVault } from "./VaultStore";
-import { movieDetailsAction, sagaMoviesAction, searchTmdbAction, tvSeasonsAction } from "@/lib/actions/tmdb";
+import { movieDetailsAction, sagaMoviesAction, searchTmdbAction, searchTmdbPeopleAction, tvSeasonsAction } from "@/lib/actions/tmdb";
 import type { CatalogResult } from "@/lib/catalogs";
-import { typeDef, type ItemType } from "@/lib/item-types";
+import { displayFields, typeDef, type ItemType } from "@/lib/item-types";
 import type { VaultItem, VaultShelf } from "@/lib/queries";
-import type { SagaMovie, TmdbResult, TmdbSeason } from "@/lib/tmdb";
+import type { PersonWork, SagaMovie, TmdbResult, TmdbSeason } from "@/lib/tmdb";
 import { inventoryLabel } from "@/lib/containers";
 import type { ActionResult } from "@/lib/action-result";
 import type { ResultsPage } from "@/lib/results-page";
@@ -246,7 +246,9 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
         currentType={type as ItemType}
         query={lookup}
         onQueryChange={search}
-        searchOnMount={round > 0}
+        // Los grupos se montan cuando ya hay algo escrito: lo buscan al montarse, salvo que sea el
+        // nombre con el que se abrió para editar. Si no, un título pegado de una vez no se buscaba.
+        searchOnMount={round > 0 || lookup !== (item?.name ?? "")}
         onPick={choose}
         onUnpick={unpick}
         onExtras={setExtras}
@@ -334,8 +336,8 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
                   </Field>
                 </>
               )}
-              {def.fields.map((f) => (
-                <Field key={f.key} label={t.fields[f.key]} htmlFor={`f-${f.key}`}>
+              {displayFields(type).map((f) => (
+                <Field key={f.key} label={t.fields[f.key]} htmlFor={`f-${f.key}`} className={f.wide ? "col-span-full" : undefined}>
                   {f.kind === "select" ? (
                     <NativeSelect id={`f-${f.key}`} value={attrs[f.key] ?? ""} onChange={(e) => setAttr(f.key, e.target.value)}>
                       <option value="">—</option>
@@ -393,9 +395,9 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
   );
 }
 
-function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
+function Field({ label, htmlFor, children, className }: { label: string; htmlFor: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className="grid gap-1.5">
+    <div className={cn("grid gap-1.5", className)}>
       <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
         {label}
       </Label>
@@ -456,9 +458,10 @@ export interface Chosen {
   replace?: boolean;
 }
 
-type GroupKind = "movie" | "tv" | "books" | "albums";
+type GroupKind = "movie" | "tv" | "people" | "books" | "albums";
 
-const GROUP_TYPE: Record<GroupKind, ItemType> = { movie: "movie", tv: "series", books: "book", albums: "music" };
+// "people" mezcla películas y series: cada resultado lleva su tipo (`Tile.type`).
+const GROUP_TYPE: Record<GroupKind, ItemType> = { movie: "movie", tv: "series", people: "movie", books: "book", albums: "music" };
 
 /** Un resultado de cualquier catálogo, como lo dibuja el buscador. */
 interface Tile {
@@ -466,10 +469,12 @@ interface Tile {
   title: string;
   subtitle: string | null;
   cover: CoverRef | null;
+  /** Para la tapa genérica, si no es el tipo del grupo. */
+  type?: ItemType;
 }
 
 function tmdbTile(kind: "movie" | "tv", r: TmdbResult): Tile {
-  return { key: `${kind}:${r.id}`, title: r.title, subtitle: r.year, cover: r.posterPath ? { source: "tmdb", ref: r.posterPath } : null };
+  return { key: `${kind}:${r.id}`, title: r.title, subtitle: r.year, cover: r.posterPath ? { source: "tmdb", ref: r.posterPath } : null, type: GROUP_TYPE[kind] };
 }
 
 function catalogTile(r: CatalogResult): Tile {
@@ -492,6 +497,8 @@ function ResultGroup<T>({
   isOwned,
   isOn,
   onClick,
+  labelOf,
+  hideEmpty = false,
 }: {
   kind: GroupKind;
   query: string;
@@ -503,6 +510,10 @@ function ResultGroup<T>({
   isOwned: (r: T) => boolean;
   isOn: (r: T) => boolean;
   onClick: (r: T) => void;
+  /** Un título que depende de lo encontrado ("Con Tom Hanks"). */
+  labelOf?: (results: T[]) => string | null;
+  /** Si no encuentra nada no se muestra (la búsqueda por persona casi nunca encuentra). */
+  hideEmpty?: boolean;
 }) {
   const { t } = useI18n();
   const [failed, setFailed] = useState(false);
@@ -510,7 +521,8 @@ function ResultGroup<T>({
   const live = useLiveSearch(
     (q) => fetchPage(q, 0).then((res) => ({ q, res })),
     ({ q, res }) => {
-      if (!res.ok) return setFailed(true);
+      // Si falla, no quedan a la vista los resultados de lo buscado antes.
+      if (!res.ok) return (setFailed(true), paged.clear());
       setFailed(false);
       paged.show(q, res.data);
     },
@@ -535,7 +547,8 @@ function ResultGroup<T>({
 
   const results = paged.results;
   if (!results && !live.searching && !failed) return null;
-  const label = t.form.group[kind];
+  if (hideEmpty && !results?.length) return null;
+  const label = (results && labelOf?.(results)) || t.form.group[kind];
 
   return (
     <section aria-label={label}>
@@ -564,7 +577,7 @@ function ResultGroup<T>({
                     on && "bg-accent ring-1 ring-primary",
                   )}
                 >
-                  <Cover type={GROUP_TYPE[kind]} name={tl.title} coverSource={tl.cover?.source} coverRef={tl.cover?.ref} size="sm" />
+                  <Cover type={tl.type ?? GROUP_TYPE[kind]} name={tl.title} coverSource={tl.cover?.source} coverRef={tl.cover?.ref} size="sm" />
                   {have ? <OwnedMark /> : on && <SelectedMark />}
                   <p className="mt-1 line-clamp-2 text-[11px] leading-tight font-medium">{tl.title}</p>
                   {tl.subtitle && <p className="truncate text-[11px] text-muted-foreground">{tl.subtitle}</p>}
@@ -620,7 +633,8 @@ function CatalogSearch({
   const [show, setShow] = useState<{ kind: "movie" | "tv"; r: TmdbResult } | null>(null);
   const [seasons, setSeasons] = useState<TmdbSeason[] | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
-  const [showGenre, setShowGenre] = useState<string | null>(null);
+  // Género, creación y elenco de la serie elegida: van en cada temporada que se marque.
+  const [showInfo, setShowInfo] = useState<Record<string, string>>({});
   const [loadingSeasons, startSeasons] = useTransition();
   const [saga, setSaga] = useState<{ name: string; movies: SagaMovie[] } | null>(null);
   const [selectedMovies, setSelectedMovies] = useState<string[]>([]);
@@ -642,11 +656,11 @@ function CatalogSearch({
     onExtras([]);
   }
 
-  function seasonPick(r: TmdbResult, s: TmdbSeason | undefined, genre: string | null): Chosen {
+  function seasonPick(r: TmdbResult, s: TmdbSeason | undefined, info: Record<string, string>): Chosen {
     return {
       type: "series",
       name: r.title,
-      attributes: { ...(s ? { season: String(s.seasonNumber), ...(s.year ? { year: s.year } : {}) } : {}), ...(genre ? { genre } : {}) },
+      attributes: { ...(s ? { season: String(s.seasonNumber), ...(s.year ? { year: s.year } : {}) } : {}), ...info },
       overview: r.overview,
       cover: (s?.posterPath ?? r.posterPath) ? { source: "tmdb", ref: (s?.posterPath ?? r.posterPath)! } : null,
       external: { source: "tmdb", id: `tv:${r.id}` },
@@ -671,6 +685,7 @@ function CatalogSearch({
       if (!res.ok) return;
       const extra: Record<string, string> = {};
       if (res.data.director) extra.director = res.data.director;
+      if (res.data.cast) extra.cast = res.data.cast;
       if (res.data.genre) extra.genre = res.data.genre;
       onPick({ ...base, attributes: { ...base.attributes, ...extra }, sagaId: res.data.sagaId ?? undefined });
       if (res.data.sagaId) {
@@ -685,13 +700,16 @@ function CatalogSearch({
     resetChoice();
     setShow({ kind: "tv", r });
     setFolded(true);
-    onPick(seasonPick(r, undefined, null));
+    setShowInfo({});
+    onPick(seasonPick(r, undefined, {}));
     startSeasons(async () => {
       const res = await tvSeasonsAction(r.id);
       if (!res.ok) return void toast.error(res.error);
       setSeasons(res.data.seasons);
-      setShowGenre(res.data.genre);
-      if (res.data.genre) onPick(seasonPick(r, undefined, res.data.genre));
+      const { genre, creator, cast } = res.data;
+      const info: Record<string, string> = { ...(genre ? { genre } : {}), ...(creator ? { creator } : {}), ...(cast ? { cast } : {}) };
+      setShowInfo(info);
+      onPick(seasonPick(r, undefined, info));
     });
   }
 
@@ -701,10 +719,10 @@ function CatalogSearch({
     const next = (selectedSeasons.includes(s.seasonNumber) ? selectedSeasons.filter((n) => n !== s.seasonNumber) : [...selectedSeasons, s.seasonNumber]).sort((a, b) => a - b);
     setSelectedSeasons(next);
     const chosen = next.map((n) => seasons.find((x) => x.seasonNumber === n)!);
-    onPick(seasonPick(show.r, chosen[0], showGenre));
+    onPick(seasonPick(show.r, chosen[0], showInfo));
     onExtras(
       chosen.slice(1).map((x) => {
-        const p = seasonPick(show.r, x, showGenre);
+        const p = seasonPick(show.r, x, showInfo);
         return { key: `${p.external.id}#${x.seasonNumber}`, name: p.name, attributes: p.attributes, overview: p.overview, cover: p.cover, external: p.external, sameWork: true };
       }),
     );
@@ -737,6 +755,7 @@ function CatalogSearch({
       if (!res.ok) return;
       const extra: Record<string, string> = {};
       if (res.data.director) extra.director = res.data.director;
+      if (res.data.cast) extra.cast = res.data.cast;
       if (res.data.genre) extra.genre = res.data.genre;
       movieDetails.current[m.externalId] = extra;
       if (marked.current.includes(m.externalId)) onExtras(sagaExtras(marked.current));
@@ -759,9 +778,10 @@ function CatalogSearch({
     onExtras(next.slice(1).map((s) => ({ key: s.externalId, name: s.title, attributes: s.attributes, overview: null, cover: s.cover, external: { source, id: s.externalId } })));
   }
 
-  const kinds: GroupKind[] = [...(tmdbEnabled ? (["movie", "tv"] as const) : []), "books", "albums"];
+  const kinds: GroupKind[] = [...(tmdbEnabled ? (["movie", "tv", "people"] as const) : []), "books", "albums"];
   // El grupo del tipo elegido en el formulario va primero.
-  const ordered = [...kinds].sort((a, b) => Number(GROUP_TYPE[b] === currentType) - Number(GROUP_TYPE[a] === currentType));
+  const first = (k: GroupKind) => Number(k !== "people" && GROUP_TYPE[k] === currentType);
+  const ordered = [...kinds].sort((a, b) => first(b) - first(a));
   const otherMovies = show?.kind === "movie" && saga ? saga.movies.filter((m) => m.externalId !== `movie:${show.r.id}`) : [];
   const hasQuery = Boolean(query.trim());
 
@@ -792,7 +812,23 @@ function CatalogSearch({
       {hasQuery && (
         <div className={cn("grid max-h-[26rem] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto pr-1", folded && "hidden")}>
           {ordered.map((kind) =>
-            kind === "movie" || kind === "tv" ? (
+            kind === "people" ? (
+              <ResultGroup<PersonWork>
+                key={kind}
+                kind={kind}
+                query={query}
+                submitted={submitted}
+                searchOnMount={searchOnMount}
+                fetchPage={(q, offset) => searchTmdbPeopleAction(q, offset)}
+                keyOf={(r) => `${r.kind}:${r.id}`}
+                tile={(r) => tmdbTile(r.kind, r)}
+                isOwned={(r) => r.kind === "movie" && owns("movie", { name: r.title, externalId: `movie:${r.id}`, attributes: {} })}
+                isOn={(r) => show?.kind === r.kind && show.r.id === r.id}
+                onClick={(r) => (r.kind === "movie" ? chooseMovie(r) : chooseShow(r))}
+                labelOf={(results) => (results[0] ? t.form.groupPerson(results[0].person) : null)}
+                hideEmpty
+              />
+            ) : kind === "movie" || kind === "tv" ? (
               <ResultGroup<TmdbResult>
                 key={kind}
                 kind={kind}

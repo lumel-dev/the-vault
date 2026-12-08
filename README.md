@@ -29,9 +29,9 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
   los estantes que hagan falta. Lo nuevo va al final (el último estante con lugar), salvo una
   temporada de una serie que ya está ahí, que va al lado de las otras. Para ponerlo en otro lado
   lo arrastrás en el mueble.
-- **Tipos de objeto** con sus datos propios: película (formato, año, género, dirección, discos,
-  región, edición), serie (lo mismo con temporada), libro, música, videojuego y "otro" (marca y
-  modelo).
+- **Tipos de objeto** con sus datos propios: película (formato, año, género, dirección, elenco,
+  discos, región, edición), serie (lo mismo con temporada y creación, sin dirección), libro,
+  música, videojuego y "otro" (marca y modelo).
 - **Stickers propios**: la etiqueta de color de cada cosa, en el lomo y en el riel para filtrar.
   Arrancás con uno por tipo, y podés crear los tuyos (Anime, Clásicos…), renombrarlos, cambiarles
   el color y borrarlos. Cada sticker dice qué es (película, serie, libro…), y eso decide dónde se
@@ -41,8 +41,11 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
   anotarlo en el objeto real. No se reutiliza al borrar.
 - **Alta desde los catálogos**: escribís el título y se busca a la vez en películas y series
   (TMDB), libros (Open Library) y discos (MusicBrainz), agrupados; al elegir uno se pone solo el
-  tipo y el sticker, y vienen nombre, año, género, sinopsis, dirección o autor y tapa (de a 12 por
-  grupo; "Ver más" trae los siguientes).
+  tipo y el sticker, y vienen nombre, año, género, sinopsis, dirección, elenco o autor y tapa (de
+  a 12 por grupo; "Ver más" trae los siguientes). También se puede buscar por persona: "tom hanks"
+  trae sus películas y series, y "seven brad pitt" filtra las de Brad Pitt por título. Libros y
+  discos se encuentran también por autor o artista ("cerati"). Si no está en ningún catálogo, lo
+  escrito en el buscador ya queda como nombre para cargarlo a mano.
   En una serie elegís una o varias temporadas (cada una con su propia tapa); en una película de
   una saga podés marcar también las otras de la saga; en libros y discos, varios resultados. Todo
   entra con un solo "Agregar". "Agregar y cargar otro" deja el lugar y el formato para seguir
@@ -57,8 +60,8 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
   la raya roja; en la grilla, una tapa se suelta sobre un contenedor o entre las demás. En el
   celular se mantiene apretado para arrastrar. Con teclado, en la grilla: espacio levanta,
   flechas mueven, espacio suelta.
-- **Búsqueda "¿lo tengo?"**: instantánea, en el browser, por nombre, temporada, dirección, autor,
-  marca, descripción o número de inventario, sin importar acentos y tolerando errores de tipeo
+- **Búsqueda "¿lo tengo?"**: instantánea, en el browser, por nombre, temporada, dirección, elenco,
+  creación, autor, marca, descripción o número de inventario, sin importar acentos y tolerando errores de tipeo
   ("matirx" encuentra Matrix). En el mueble, lo que no coincide se apaga en su lugar y cada
   coincidencia queda señalada con una flecha de fibrón; la lista de arriba dice dónde está cada una.
 - **Ordenar** por nombre (sin contar "El", "La", "The"…; es el orden de entrada), género, tipo,

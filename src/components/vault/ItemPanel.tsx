@@ -5,7 +5,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { inventoryLabel } from "@/lib/containers";
-import { typeDef } from "@/lib/item-types";
+import { displayFields, typeDef } from "@/lib/item-types";
+import { cn } from "@/lib/utils";
 import type { VaultItem } from "@/lib/queries";
 import { useI18n } from "@/lib/i18n/client";
 import { movieDetailsAction, sagaMoviesAction, tvSeasonsAction } from "@/lib/actions/tmdb";
@@ -112,6 +113,7 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
     if (item.attributes.format) attributes.format = item.attributes.format;
     if (part.year) attributes.year = part.year;
     if (details?.ok && details.data.director) attributes.director = details.data.director;
+    if (details?.ok && details.data.cast) attributes.cast = details.data.cast;
     if (details?.ok && details.data.genre) attributes.genre = details.data.genre;
     add(
       {
@@ -128,14 +130,14 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
     done(setAddingMovies, part.id);
   }
 
-  const facts: [string, string][] = [];
+  const facts: [string, string, boolean?][] = [];
   if (def.brandModel) {
     if (item.brand) facts.push([t.panel.brand, item.brand]);
     if (item.model) facts.push([t.panel.model, item.model]);
   }
-  for (const f of def.fields) {
+  for (const f of displayFields(item.type)) {
     const v = item.attributes[f.key];
-    if (v) facts.push([t.fields[f.key], f.kind === "select" ? (t.options[v] ?? v) : v]);
+    if (v) facts.push([t.fields[f.key], f.kind === "select" ? (t.options[v] ?? v) : v, f.wide]);
   }
 
   return (
@@ -168,10 +170,10 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
 
       {facts.length > 0 && (
         <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-          {facts.map(([label, value]) => (
-            <div key={label} className="min-w-0">
+          {facts.map(([label, value, wide]) => (
+            <div key={label} className={cn("min-w-0", wide && "col-span-2")}>
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="truncate font-medium">{value}</dd>
+              <dd className={cn("font-medium", !wide && "truncate")}>{value}</dd>
             </div>
           ))}
         </dl>

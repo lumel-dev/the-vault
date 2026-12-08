@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { mapAlbum, mapBook, searchAlbums, searchBooks } from "@/lib/catalogs";
+import { albumQuery, mapAlbum, mapBook, searchAlbums, searchBooks } from "@/lib/catalogs";
 import { coverUrl, isValidCover } from "@/lib/covers";
 
 describe("Open Library", () => {
@@ -113,5 +113,17 @@ describe("tapas de los catálogos", () => {
   it("no acepta referencias que no son de la fuente", () => {
     assert.equal(isValidCover("openlibrary", "../x"), false);
     assert.equal(isValidCover("coverartarchive", "https://evil.example/x.jpg"), false);
+  });
+});
+
+describe("consulta de MusicBrainz", () => {
+  it("cada palabra en el título o en el artista: \"Cerati\" trae sus discos, no sólo los que se llaman así", () => {
+    assert.equal(albumQuery("Cerati"), '(releasegroup:"Cerati" OR artistname:"Cerati")');
+    assert.equal(albumQuery("ok  computer"), '(releasegroup:"ok" OR artistname:"ok") AND (releasegroup:"computer" OR artistname:"computer")');
+  });
+
+  it("comillas y barras no rompen la consulta; los signos de Lucene quedan entre comillas", () => {
+    assert.equal(albumQuery('AC/DC "live"'), '(releasegroup:"AC/DC" OR artistname:"AC/DC") AND (releasegroup:"live" OR artistname:"live")');
+    assert.equal(albumQuery("a\\b"), '(releasegroup:"a" OR artistname:"a") AND (releasegroup:"b" OR artistname:"b")');
   });
 });

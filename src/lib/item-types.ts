@@ -21,6 +21,8 @@ export interface AttributeField {
   options?: readonly string[];
   /** Un ejemplo literal ("1999") o la clave de uno traducido en `t.placeholders`. */
   placeholder?: string;
+  /** Una lista de nombres: va abajo de los demás, a todo el ancho (formulario y ficha). */
+  wide?: boolean;
 }
 
 /** Las etiquetas ("Película", "Movies") están en el diccionario: `t.types[tipo]`. */
@@ -42,17 +44,19 @@ const discos: AttributeField = { key: "discs", kind: "number", placeholder: "1" 
 const region: AttributeField = { key: "region", kind: "text", placeholder: "4" };
 const edicion: AttributeField = { key: "edition", kind: "text", placeholder: "edition" };
 const genero: AttributeField = { key: "genre", kind: "text", placeholder: "genre" };
+// Los protagonistas, separados por coma: es lo que hace que "¿Lo tengo?" encuentre algo por actor.
+const elenco: AttributeField = { key: "cast", kind: "text", wide: true };
 
 export const ITEM_TYPES = {
   movie: {
     tmdb: "movie",
     brandModel: false,
-    fields: [formatoVideo, anio, genero, { key: "director", kind: "text" }, discos, region, edicion],
+    fields: [formatoVideo, anio, genero, { key: "director", kind: "text" }, elenco, discos, region, edicion],
   },
   series: {
     tmdb: "tv",
     brandModel: false,
-    fields: [formatoVideo, { key: "season", kind: "number", placeholder: "1" }, anio, genero, discos, region, edicion],
+    fields: [formatoVideo, { key: "season", kind: "number", placeholder: "1" }, anio, genero, { key: "creator", kind: "text" }, elenco, discos, region, edicion],
   },
   book: {
     catalog: "books",
@@ -95,6 +99,12 @@ export function isItemType(value: unknown): value is ItemType {
 
 export function typeDef(type: string): ItemTypeDef {
   return isItemType(type) ? ITEM_TYPES[type] : ITEM_TYPES.other;
+}
+
+/** Los campos como se muestran: los anchos (`wide`) al final, para no dejar huecos en la grilla. */
+export function displayFields(type: string): readonly AttributeField[] {
+  const fields = typeDef(type).fields;
+  return [...fields.filter((f) => !f.wide), ...fields.filter((f) => f.wide)];
 }
 
 const MAX_ATTR = 200;

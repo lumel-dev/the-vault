@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireUserId } from "@/lib/auth/session";
 import { messages, type Locale } from "@/lib/i18n";
 import { getUserLocale } from "@/lib/i18n/server";
-import { movieDetails, sagaMovies, searchTmdb, tvSeasons, type SagaMovie, type TmdbResult, type TmdbSeason } from "@/lib/tmdb";
+import { movieDetails, sagaMovies, searchTmdb, searchTmdbPeople, tvSeasons, type MovieDetails, type PersonResults, type SagaMovie, type TmdbResult, type TvDetails } from "@/lib/tmdb";
 import type { ResultsPage } from "@/lib/results-page";
 import type { ActionResult } from "./items";
 
@@ -29,7 +29,14 @@ export async function searchTmdbAction(kind: "movie" | "tv", query: string, offs
   return run((locale) => searchTmdb(k, q, locale, from));
 }
 
-export async function tvSeasonsAction(tvId: number): Promise<ActionResult<{ posterPath: string | null; genre: string | null; seasons: TmdbSeason[] }>> {
+/** Las películas y series de la persona que coincide con lo buscado (actor, director, creador). */
+export async function searchTmdbPeopleAction(query: string, offset = 0): Promise<ActionResult<PersonResults>> {
+  const q = z.string().max(200).parse(query);
+  const from = z.number().int().min(0).max(9_000).parse(offset);
+  return run((locale) => searchTmdbPeople(q, locale, from));
+}
+
+export async function tvSeasonsAction(tvId: number): Promise<ActionResult<TvDetails>> {
   const id = z.number().int().positive().parse(tvId);
   return run((locale) => tvSeasons(id, locale));
 }
@@ -39,7 +46,7 @@ export async function sagaMoviesAction(sagaId: number): Promise<ActionResult<{ n
   return run((locale) => sagaMovies(id, locale));
 }
 
-export async function movieDetailsAction(movieId: number): Promise<ActionResult<{ director: string | null; genre: string | null; sagaId: string | null }>> {
+export async function movieDetailsAction(movieId: number): Promise<ActionResult<MovieDetails>> {
   const id = z.number().int().positive().parse(movieId);
   return run((locale) => movieDetails(id, locale));
 }

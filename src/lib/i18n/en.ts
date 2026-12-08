@@ -201,6 +201,7 @@ const en: Messages = {
     pick: "Pick the right one:",
     nothingFound: "Nothing found with that name.",
     closeResults: "Close results",
+    moreResults: "Show more",
     tmdbOff: "TMDB search isn't set up: enter it by hand and it'll show with the generic cover.",
     tmdbMovie: "Search the movie on TMDB",
     tmdbTv: "Search the series on TMDB",

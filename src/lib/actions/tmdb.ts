@@ -5,6 +5,7 @@ import { requireUserId } from "@/lib/auth/session";
 import { messages, type Locale } from "@/lib/i18n";
 import { getUserLocale } from "@/lib/i18n/server";
 import { movieDetails, searchTmdb, tvSeasons, type TmdbResult, type TmdbSeason } from "@/lib/tmdb";
+import type { ResultsPage } from "@/lib/results-page";
 import type { ActionResult } from "./items";
 
 // Pasan por el server para que el token de TMDB no llegue nunca al browser. Todo se pide en el
@@ -20,10 +21,12 @@ async function run<T>(fn: (locale: Locale) => Promise<T>): Promise<ActionResult<
   }
 }
 
-export async function searchTmdbAction(kind: "movie" | "tv", query: string): Promise<ActionResult<TmdbResult[]>> {
+export async function searchTmdbAction(kind: "movie" | "tv", query: string, offset = 0): Promise<ActionResult<ResultsPage<TmdbResult>>> {
   const k = z.enum(["movie", "tv"]).parse(kind);
   const q = z.string().max(200).parse(query);
-  return run((locale) => searchTmdb(k, q, locale));
+  // TMDB no pasa de la página 500 (10.000 resultados).
+  const from = z.number().int().min(0).max(9_000).parse(offset);
+  return run((locale) => searchTmdb(k, q, locale, from));
 }
 
 export async function tvSeasonsAction(tvId: number): Promise<ActionResult<{ posterPath: string | null; genre: string | null; seasons: TmdbSeason[] }>> {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { mapAlbum, mapBook, searchAlbums } from "@/lib/catalogs";
+import { mapAlbum, mapBook, searchAlbums, searchBooks } from "@/lib/catalogs";
 import { coverUrl, isValidCover } from "@/lib/covers";
 
 describe("Open Library", () => {
@@ -60,9 +60,44 @@ describe("MusicBrainz", () => {
         ],
       });
     }) as typeof fetch;
-    const results = await searchAlbums("algo");
+    const { results } = await searchAlbums("algo");
     assert.deepEqual(results.map((r) => r.title), ["Disco", "Simple"]);
     assert.match(ua!, /^TheVault\//);
+  });
+
+  it("\"Ver más\" pide la tanda siguiente con offset, y sabe cuándo no hay más", async () => {
+    let seen = "";
+    globalThis.fetch = (async (url: URL) => {
+      seen = String(url);
+      return Response.json({ count: 14, "release-groups": [{ id: "00000000-0000-0000-0000-000000000003", title: "Último" }] });
+    }) as typeof fetch;
+    const page = await searchAlbums("algo", 12);
+    assert.match(seen, /[?&]offset=12(&|$)/);
+    assert.match(seen, /[?&]limit=12(&|$)/);
+    assert.equal(page.hasMore, true, "12 + 1 de 14: queda uno");
+    assert.equal((await searchAlbums("algo", 13)).hasMore, false);
+  });
+});
+
+describe("Open Library", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("pagina con offset y usa numFound para saber si hay más", async () => {
+    let seen = "";
+    const doc = (n: number) => ({ key: `/works/OL${n}W`, title: `Libro ${n}` });
+    globalThis.fetch = (async (url: URL) => {
+      seen = String(url);
+      return Response.json({ numFound: 30, docs: Array.from({ length: 12 }, (_, i) => doc(i)) });
+    }) as typeof fetch;
+    const page = await searchBooks("rayuela", 12);
+    assert.match(seen, /[?&]offset=12(&|$)/);
+    assert.equal(page.results.length, 12);
+    assert.equal(page.hasMore, true, "24 de 30");
+    globalThis.fetch = (async () => Response.json({ numFound: 30, docs: Array.from({ length: 6 }, (_, i) => doc(i)) })) as typeof fetch;
+    assert.equal((await searchBooks("rayuela", 24)).hasMore, false);
   });
 });
 

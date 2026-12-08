@@ -300,6 +300,11 @@ Action"). Con un solo contenedor no hay forma soportada de mantener los ids viej
   respuestas viejas. MusicBrainz admite un pedido por segundo: `searchAlbums` los espacia en el
   server. Lo escrito en el buscador del formulario vive en `ItemForm`: al cambiar de tipo se
   busca lo mismo en el catálogo nuevo.
+- **Los catálogos traen de a 12 (`PAGE_SIZE`) y "Ver más" pide la tanda siguiente** de la misma
+  búsqueda con `offset` (`usePagedResults`, `src/lib/use-paged-results.ts`). TMDB pagina de a 20
+  fijo: `searchTmdb` pide las dos páginas que cubre una tanda y corta. Una tanda que llega después
+  de buscar otra cosa se descarta, y lo repetido entre tandas (pasa en MusicBrainz) no se muestra
+  dos veces.
 - `<select>` nativo (`NativeSelect`) en vez del Select de Base UI: en el celular abre el selector
   del sistema.
 - Las filas que se deslizan en el celular usan `no-scrollbar`; las grillas que las contienen usan

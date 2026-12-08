@@ -7,6 +7,8 @@
  * búsqueda corre mientras se tipea, así que `musicBrainzSlot` espacia los pedidos de este proceso.
  */
 
+import { emptyPage, PAGE_SIZE, type ResultsPage } from "@/lib/results-page";
+
 const USER_AGENT = "TheVault/0.1 ( https://github.com/lumel-dev/the-vault )";
 
 async function getJson<T>(url: URL): Promise<T> {
@@ -67,15 +69,17 @@ export function mapBook(doc: OpenLibraryDoc): CatalogResult {
   };
 }
 
-export async function searchBooks(query: string): Promise<CatalogResult[]> {
+/** Busca de a `PAGE_SIZE` desde `offset` ("Ver más" pide la tanda siguiente). */
+export async function searchBooks(query: string, offset = 0): Promise<ResultsPage<CatalogResult>> {
   const q = query.trim();
-  if (!q) return [];
+  if (!q) return emptyPage;
   const url = new URL("https://openlibrary.org/search.json");
   url.searchParams.set("q", q);
   url.searchParams.set("fields", "key,title,author_name,first_publish_year,cover_i,isbn,publisher");
-  url.searchParams.set("limit", "12");
-  const data = await getJson<{ docs: OpenLibraryDoc[] }>(url);
-  return data.docs.map(mapBook);
+  url.searchParams.set("limit", String(PAGE_SIZE));
+  url.searchParams.set("offset", String(offset));
+  const data = await getJson<{ docs: OpenLibraryDoc[]; numFound: number }>(url);
+  return { results: data.docs.map(mapBook), hasMore: offset + data.docs.length < data.numFound };
 }
 
 /* ------------------------------------------------------------------ discos */
@@ -118,16 +122,23 @@ async function musicBrainzSlot() {
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 
-export async function searchAlbums(query: string): Promise<CatalogResult[]> {
+/** Busca de a `PAGE_SIZE` desde `offset` ("Ver más" pide la tanda siguiente). */
+export async function searchAlbums(query: string, offset = 0): Promise<ResultsPage<CatalogResult>> {
   const q = query.trim();
-  if (!q) return [];
+  if (!q) return emptyPage;
   await musicBrainzSlot();
   const url = new URL("https://musicbrainz.org/ws/2/release-group/");
   url.searchParams.set("query", q);
   url.searchParams.set("fmt", "json");
-  url.searchParams.set("limit", "12");
-  const data = await getJson<{ "release-groups": ReleaseGroup[] }>(url);
-  // Primero los álbumes; los simples y compilados después.
+  url.searchParams.set("limit", String(PAGE_SIZE));
+  url.searchParams.set("offset", String(offset));
+  const data = await getJson<{ "release-groups": ReleaseGroup[]; count: number }>(url);
+  const groups = data["release-groups"];
+  // Primero los álbumes; los simples y compilados después (dentro de cada tanda: "Ver más" agrega
+  // la siguiente abajo, sin reordenar lo que ya se ve).
   const rank = (t?: string) => (t === "Album" ? 0 : t === "EP" ? 1 : 2);
-  return [...data["release-groups"]].sort((a, b) => rank(a["primary-type"]) - rank(b["primary-type"])).map(mapAlbum);
+  return {
+    results: [...groups].sort((a, b) => rank(a["primary-type"]) - rank(b["primary-type"])).map(mapAlbum),
+    hasMore: offset + groups.length < data.count,
+  };
 }

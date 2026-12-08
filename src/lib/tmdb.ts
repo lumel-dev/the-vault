@@ -12,6 +12,7 @@
 
 import type { ItemTranslations } from "@/lib/db/schema";
 import type { Saga } from "@/lib/sagas";
+import { emptyPage, PAGE_SIZE, type ResultsPage } from "@/lib/results-page";
 import { LOCALES, TMDB_LANGUAGE, type Locale } from "@/lib/i18n";
 
 const BASE = "https://api.themoviedb.org/3";
@@ -75,11 +76,28 @@ export function mapSearchItem(kind: "movie" | "tv", raw: RawSearchItem): TmdbRes
   };
 }
 
-export async function searchTmdb(kind: "movie" | "tv", query: string, locale: Locale): Promise<TmdbResult[]> {
+/** TMDB devuelve las búsquedas de a 20 y no acepta otro tamaño. */
+const TMDB_PAGE = 20;
+
+/**
+ * Busca de a `PAGE_SIZE` desde `offset` ("Ver más" pide la tanda siguiente). Como las páginas de
+ * TMDB son de 20, una tanda puede caer entre dos: se piden las dos y se corta lo que corresponde.
+ */
+export async function searchTmdb(kind: "movie" | "tv", query: string, locale: Locale, offset = 0): Promise<ResultsPage<TmdbResult>> {
   const q = query.trim();
-  if (!q) return [];
-  const data = await tmdbGet<{ results: RawSearchItem[] }>(`/search/${kind}`, locale, { query: q, include_adult: "false" });
-  return data.results.slice(0, 12).map((r) => mapSearchItem(kind, r));
+  if (!q) return emptyPage;
+  const first = Math.floor(offset / TMDB_PAGE) + 1;
+  const last = Math.floor((offset + PAGE_SIZE - 1) / TMDB_PAGE) + 1;
+  const page = (n: number) =>
+    tmdbGet<{ results: RawSearchItem[]; total_results: number; total_pages: number }>(`/search/${kind}`, locale, {
+      query: q,
+      include_adult: "false",
+      page: String(n),
+    });
+  const [head, tail] = await Promise.all([page(first), last > first ? page(last) : null]);
+  const start = offset - (first - 1) * TMDB_PAGE;
+  const results = [...head.results, ...(tail?.results ?? [])].slice(start, start + PAGE_SIZE).map((r) => mapSearchItem(kind, r));
+  return { results, hasMore: results.length === PAGE_SIZE && offset + PAGE_SIZE < head.total_results };
 }
 
 export interface TmdbSeason {

@@ -79,6 +79,8 @@ const es = {
     filterByType: "Filtrar por tipo",
     editContainer: (name: string) => `Editar ${name}`,
     hits: (n: number) => `${n} coinciden con la búsqueda`,
+    collapse: "Achicar el menú",
+    expand: "Agrandar el menú",
   },
   scene: {
     loading: "Armando los muebles…",

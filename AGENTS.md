@@ -328,6 +328,11 @@ Action"). Con un solo contenedor no hay forma soportada de mantener los ids viej
   fijo: `searchTmdb` pide las dos páginas que cubre una tanda y corta. Una tanda que llega después
   de buscar otra cosa se descarta, y lo repetido entre tandas (pasa en MusicBrainz) no se muestra
   dos veces.
+- **Todo lo que se abre se cierra con un click afuera**, no sólo con la cruz. Los diálogos (Base UI)
+  ya lo hacen; la ficha de un objeto (`ItemPanel`) no es un diálogo y la cierra un listener de
+  `VaultApp`. Lo que elige otro objeto sin cerrarla (tarjetas, la lista de coincidencias) lleva
+  `data-keeps-selection`; el 3D se maneja solo (`onPointerMissed`) y lo que vive en un portal
+  (diálogos, avisos) no la toca.
 - `<select>` nativo (`NativeSelect`) en vez del Select de Base UI: en el celular abre el selector
   del sistema.
 - Las filas que se deslizan en el celular usan `no-scrollbar`; las grillas que las contienen usan

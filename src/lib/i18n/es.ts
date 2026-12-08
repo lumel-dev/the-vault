@@ -33,8 +33,8 @@ const es = {
     toLight: "Pasar a claro",
   },
   series: {
-    complete: "Completa",
     completeAria: "serie completa",
+    sagaCompleteAria: "saga completa",
     progress: (have: number, total: number) => `${have}/${total}`,
     progressAria: (have: number, total: number) => `tenés ${have} de ${total} temporadas`,
     sagaProgressAria: (have: number, total: number) => `tenés ${have} de ${total} películas de la saga`,

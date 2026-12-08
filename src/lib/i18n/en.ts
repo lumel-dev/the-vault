@@ -28,8 +28,8 @@ const en: Messages = {
     toLight: "Switch to light",
   },
   series: {
-    complete: "Complete",
     completeAria: "complete series",
+    sagaCompleteAria: "complete saga",
     progress: (have: number, total: number) => `${have}/${total}`,
     progressAria: (have: number, total: number) => `you have ${have} of ${total} seasons`,
     sagaProgressAria: (have: number, total: number) => `you have ${have} of ${total} movies in the saga`,

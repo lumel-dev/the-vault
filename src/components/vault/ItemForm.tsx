@@ -173,9 +173,18 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
     setRound((r) => r + 1);
   }
 
-  /** Se desmarcó todo en el buscador: lo que había traído sale del formulario. */
+  /**
+   * Lo tipeado en el buscador va también al nombre mientras no se haya elegido nada del catálogo
+   * ni escrito otro nombre a mano: si no está en ningún catálogo, no hay que tipearlo dos veces.
+   */
+  function search(q: string) {
+    if (!editing && !external && name === lookup) setName(q);
+    setLookup(q);
+  }
+
+  /** Se desmarcó todo en el buscador: lo que había traído sale del formulario (queda lo tipeado). */
   function unpick() {
-    setName("");
+    setName(editing ? "" : lookup);
     setDescription("");
     setAttrs(attrs.format ? { format: attrs.format } : {});
     setCover(null);
@@ -236,7 +245,7 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
         tmdbEnabled={tmdbEnabled}
         currentType={type as ItemType}
         query={lookup}
-        onQueryChange={setLookup}
+        onQueryChange={search}
         searchOnMount={round > 0}
         onPick={choose}
         onUnpick={unpick}

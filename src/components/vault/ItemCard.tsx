@@ -276,6 +276,7 @@ function SortableShell({
   return (
     <li
       ref={setNodeRef}
+      data-keeps-selection=""
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn("touch-manipulation list-none", isDragging && "opacity-30", className)}
     >

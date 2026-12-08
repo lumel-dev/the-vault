@@ -265,6 +265,22 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   const [pendingDelete, setPendingDelete] = useState<Set<string>>(new Set());
   const [gridDragId, setGridDragId] = useState<string | null>(null);
   const timers = useRef(new Map<string, number>());
+  const shellRef = useRef<HTMLDivElement>(null);
+
+  // La ficha abierta se cierra con un click afuera, no sólo con la cruz. No la cierran los clicks
+  // que eligen otro objeto (tarjetas, coincidencias, el 3D, que tiene su `onPointerMissed`) ni los
+  // de lo que vive en un portal fuera de la página, como el diálogo de editar o los avisos.
+  useEffect(() => {
+    if (!selectedId) return;
+    const onClick = (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || !shellRef.current?.contains(target)) return;
+      if (target.closest("[data-keeps-selection], canvas")) return;
+      setSelectedId(null);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [selectedId]);
 
   // Abierta sin señal, la página es la que guardó el service worker, con los filtros de cuando se
   // guardó: mandan los de la barra de direcciones. Va antes del efecto de abajo, que la reescribe.
@@ -478,7 +494,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
       }}
     >
       {/* `data-vault-shell`: el service worker guarda para abrir sin señal sólo la página que la trae. */}
-      <div data-vault-shell="" className="flex min-h-dvh flex-col md:h-dvh md:min-h-0">
+      <div ref={shellRef} data-vault-shell="" className="flex min-h-dvh flex-col md:h-dvh md:min-h-0">
         <TopBar
           q={q}
           narrow={narrow}
@@ -486,6 +502,10 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
           view={view}
           onView={pickView}
           onAdd={() => setItemDialog({ kind: "create", stickerId: type !== "all" ? type : undefined, shelfId: createShelfId })}
+          onHome={() => {
+            setFocus("all");
+            setSelectedId(null);
+          }}
           userName={userName}
           logout={logout}
           matchCount={matches && q.trim() ? matches.size : null}
@@ -583,7 +603,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
             )}
 
             {selected && (
-              <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 md:absolute md:inset-x-auto md:top-4 md:right-4 md:bottom-auto">
+              <div data-keeps-selection="" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 md:absolute md:inset-x-auto md:top-4 md:right-4 md:bottom-auto">
                 <ItemPanel
                   item={selected}
                   collection={visibleItems}
@@ -637,6 +657,7 @@ function TopBar({
   view,
   onView,
   onAdd,
+  onHome,
   userName,
   logout,
   matchCount,
@@ -649,6 +670,8 @@ function TopBar({
   view: View;
   onView: (v: View) => void;
   onAdd: () => void;
+  /** El logo lleva a "Toda la casa" (deja la búsqueda y el sticker elegidos). */
+  onHome: () => void;
   userName: string;
   logout: React.ReactNode;
   matchCount: number | null;
@@ -658,10 +681,11 @@ function TopBar({
     <header className="sticky top-0 z-20 border-b-[3px] border-kraft-dark bg-kraft">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-2.5 md:h-16 md:flex-nowrap md:px-5 md:py-0">
         <h1 className="order-1">
-          <span className="sr-only">The Vault</span>
-          <span aria-hidden>
-            <LogoTape />
-          </span>
+          <button type="button" onClick={onHome} aria-label={t.top.home} className="block cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-marker/40">
+            <span aria-hidden>
+              <LogoTape />
+            </span>
+          </button>
         </h1>
 
         <label className="relative order-3 w-full md:order-2 md:w-auto md:flex-1">
@@ -757,7 +781,7 @@ function MatchStrip({ items, all, shelves, selectedId, onPick }: { items: VaultI
   const { t } = useI18n();
   const { of } = useStickers();
   return (
-    <div className="absolute top-3 left-3 z-10 max-h-[30%] md:max-h-[45%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-lg bg-card/95 p-1.5 shadow-[0_10px_30px_-12px_rgb(28_27_25/55%)] backdrop-blur-sm">
+    <div data-keeps-selection="" className="absolute top-3 left-3 z-10 max-h-[30%] md:max-h-[45%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-lg bg-card/95 p-1.5 shadow-[0_10px_30px_-12px_rgb(28_27_25/55%)] backdrop-blur-sm">
       <ul>
         {items.slice(0, 30).map((i) => (
           <li key={i.id}>

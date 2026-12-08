@@ -133,6 +133,30 @@ function saveDensity(density: Density) {
   window.dispatchEvent(new Event("vault:density"));
 }
 
+/* Y si el menú lateral está achicado (sólo en la compu). */
+const RAIL_KEY = "vault:rail";
+function subscribeRail(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener("vault:rail", cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener("vault:rail", cb);
+  };
+}
+function readRailCollapsed(): boolean {
+  try {
+    return localStorage.getItem(RAIL_KEY) === "collapsed";
+  } catch {
+    return false;
+  }
+}
+function saveRailCollapsed(collapsed: boolean) {
+  try {
+    localStorage.setItem(RAIL_KEY, collapsed ? "collapsed" : "expanded");
+  } catch {}
+  window.dispatchEvent(new Event("vault:rail"));
+}
+
 /** Sin orden en la URL, la grilla va alfabética: es como se busca algo con la vista. */
 const DEFAULT_SORT: SortKey = "name";
 
@@ -233,6 +257,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   const [focus, setFocus] = useState(filters.shelf);
   const [sort, setSort] = useState<SortKey>(isSortKey(filters.sort) ? filters.sort : DEFAULT_SORT);
   const density = useSyncExternalStore(subscribeDensity, readDensity, () => "covers" as Density);
+  const railCollapsed = useSyncExternalStore(subscribeRail, readRailCollapsed, () => false);
   const theme = useSyncExternalStore<Theme>(subscribeTheme, currentTheme, () => "light");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [itemDialog, setItemDialog] = useState<ItemDialogMode | null>(null);
@@ -467,8 +492,8 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
           sync={store.status}
         />
 
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] md:grid-cols-[16.5rem_minmax(0,1fr)]">
-          <aside className="min-w-0 border-border px-4 pt-4 pb-2 md:overflow-y-auto md:border-r md:bg-paper md:px-3 md:pt-5">
+        <div className={cn("grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)]", railCollapsed ? "md:grid-cols-[4rem_minmax(0,1fr)]" : "md:grid-cols-[16.5rem_minmax(0,1fr)]")}>
+          <aside className={cn("min-w-0 border-border px-4 pt-4 pb-2 md:overflow-y-auto md:border-r md:bg-paper md:pt-3", railCollapsed ? "md:px-2" : "md:px-3")}>
             <ContainerRail
               shelves={shelves}
               unshelved={unshelved}
@@ -486,6 +511,8 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
               onType={setType}
               onEditSticker={(s) => setStickerDialog({ kind: "edit", sticker: s })}
               onCreateSticker={() => setStickerDialog({ kind: "create" })}
+              collapsed={railCollapsed}
+              onCollapse={saveRailCollapsed}
             />
           </aside>
 

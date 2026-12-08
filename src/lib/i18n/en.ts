@@ -74,6 +74,8 @@ const en: Messages = {
     filterByType: "Filter by type",
     editContainer: (name: string) => `Edit ${name}`,
     hits: (n: number) => `${n} match the search`,
+    collapse: "Collapse the menu",
+    expand: "Expand the menu",
   },
   scene: {
     loading: "Setting up the furniture…",

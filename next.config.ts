@@ -49,6 +49,9 @@ const nextConfig: NextConfig = {
     // Desde next 16.5, `next dev` y `next build` agregan a AGENTS.md un bloque de "recordatorios
     // de upgrade" (lo mismo que `agentRules`, pero para la cadena de upgrades). Fuera por lo mismo.
     agentUpgrade: false,
+    // Las server actions aceptan hasta 1 MB por defecto; las tapas subidas a mano pueden llegar a 10.
+    // El browser igual las achica antes (`shrinkImage`): esto es el techo, no lo habitual.
+    serverActions: { bodySizeLimit: "10mb" },
   },
   reactCompiler: true,
   async headers() {

@@ -1,12 +1,17 @@
 "use client";
 
 import { Pencil, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { inventoryLabel } from "@/lib/containers";
 import { typeDef } from "@/lib/item-types";
 import type { VaultItem } from "@/lib/queries";
 import { useI18n } from "@/lib/i18n/client";
-import { sagaOf } from "@/lib/sagas";
+import { movieDetailsAction, sagaMoviesAction, tvSeasonsAction } from "@/lib/actions/tmdb";
+import type { ItemInput } from "@/lib/schemas";
+import { partTitle, sagaOf, type SagaPart } from "@/lib/sagas";
+import type { StoredSeason } from "@/lib/seasons";
 import type { Whereabouts } from "@/lib/where";
 import { Cover } from "./Cover";
 import { SagaCheck } from "./SagaCheck";
@@ -14,6 +19,7 @@ import { SeasonsCheck } from "./SeasonsCheck";
 import { useSeries } from "./SeriesContext";
 import { Sticker } from "./Sticker";
 import { useStickers } from "./StickersContext";
+import { useVault } from "./VaultStore";
 
 interface Props {
   item: VaultItem;
@@ -35,13 +41,93 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
     collection.filter((i) => i.type === "series" && i.externalId === item.externalId && i.attributes.season).map((i) => Number(i.attributes.season)),
   );
   const def = typeDef(item.type);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const sticker = useStickers().of(item);
   const series = useSeries();
   const saga = item.type === "movie" ? sagaOf(item.externalId, series.sagas) : null;
   const ownedMovies = new Set(
     saga ? collection.filter((i) => i.type === "movie" && i.externalId && series.sagas.movies[i.externalId] === saga.id).map((i) => i.externalId!) : [],
   );
+  const { mutate } = useVault();
+  const [addingSeasons, setAddingSeasons] = useState<Set<number>>(new Set());
+  const [addingMovies, setAddingMovies] = useState<Set<string>>(new Set());
+
+  /**
+   * Cargar lo que falta sin abrir el formulario: es lo mismo que este objeto (sticker, lugar,
+   * formato) con lo propio de la temporada o la película. La tapa se pide a TMDB; sin señal va con
+   * la de este objeto, y el server pone la correcta al subirlo. Se puede deshacer desde el aviso.
+   */
+  function add(input: ItemInput, label: string) {
+    const id = crypto.randomUUID();
+    if (!mutate({ kind: "createItem", id, input })) return;
+    toast.success(t.toast.added(label), { action: { label: t.toast.undo, onClick: () => mutate({ kind: "deleteItem", id }) } });
+  }
+
+  const base: ItemInput = {
+    type: item.type,
+    stickerId: item.stickerId,
+    name: item.name,
+    description: item.description,
+    brand: item.brand,
+    model: item.model,
+    shelfId: item.shelfId,
+    attributes: item.attributes,
+    coverSource: item.coverSource,
+    coverRef: item.coverRef,
+    externalSource: item.externalSource as ItemInput["externalSource"],
+    externalId: item.externalId,
+  };
+
+  function done<T>(set: React.Dispatch<React.SetStateAction<Set<T>>>, key: T) {
+    set((a) => {
+      const n = new Set(a);
+      n.delete(key);
+      return n;
+    });
+  }
+
+  async function addSeason(s: StoredSeason) {
+    if (!tvId) return;
+    setAddingSeasons((a) => new Set(a).add(s.n));
+    const res = await tvSeasonsAction(tvId).catch(() => null);
+    const season = res?.ok ? res.data.seasons.find((x) => x.seasonNumber === s.n) : undefined;
+    const poster = season?.posterPath ?? (res?.ok ? res.data.posterPath : null) ?? item.coverRef;
+    const rest = Object.fromEntries(Object.entries(item.attributes).filter(([k]) => k !== "year"));
+    const year = season?.year ?? s.year;
+    add(
+      { ...base, attributes: { ...rest, season: String(s.n), ...(year ? { year } : {}) }, coverSource: poster ? "tmdb" : null, coverRef: poster },
+      `${item.name} ${t.seasonShort(s.n)}`,
+    );
+    done(setAddingSeasons, s.n);
+  }
+
+  async function addMovie(part: SagaPart) {
+    if (!saga) return;
+    setAddingMovies((a) => new Set(a).add(part.id));
+    const movieId = Number(part.id.slice("movie:".length));
+    const [movies, details] = await Promise.all([sagaMoviesAction(Number(saga.id)).catch(() => null), movieDetailsAction(movieId).catch(() => null)]);
+    const movie = movies?.ok ? movies.data.movies.find((m) => m.externalId === part.id) : undefined;
+    const title = movie?.title || partTitle(part, locale);
+    const attributes: Record<string, string> = {};
+    if (item.attributes.format) attributes.format = item.attributes.format;
+    if (part.year) attributes.year = part.year;
+    if (details?.ok && details.data.director) attributes.director = details.data.director;
+    if (details?.ok && details.data.genre) attributes.genre = details.data.genre;
+    add(
+      {
+        ...base,
+        name: title,
+        description: movie?.overview ?? null,
+        attributes,
+        coverSource: movie?.posterPath ? "tmdb" : null,
+        coverRef: movie?.posterPath ?? null,
+        externalId: part.id,
+      },
+      title,
+    );
+    done(setAddingMovies, part.id);
+  }
+
   const facts: [string, string][] = [];
   if (def.brandModel) {
     if (item.brand) facts.push([t.panel.brand, item.brand]);
@@ -92,11 +178,11 @@ export function ItemPanel({ item, collection, where, onClose, onEdit, onDelete }
       )}
 
       {tvId ? (
-        <SeasonsCheck tvId={tvId} owned={owned} known={series.seasons[item.externalId!]} />
+        <SeasonsCheck tvId={tvId} owned={owned} known={series.seasons[item.externalId!]} onAdd={(s) => void addSeason(s)} adding={addingSeasons} />
       ) : item.type === "series" ? (
         <p className="mt-4 text-xs text-muted-foreground">{t.panel.linkSeries}</p>
       ) : saga ? (
-        <SagaCheck saga={saga.saga} owned={ownedMovies} current={item.externalId!} />
+        <SagaCheck saga={saga.saga} owned={ownedMovies} current={item.externalId!} onAdd={(p) => void addMovie(p)} adding={addingMovies} />
       ) : null}
 
       {item.description && <p className="mt-4 line-clamp-6 text-sm leading-relaxed text-muted-foreground">{item.description}</p>}

@@ -135,6 +135,12 @@ describe("cola sin señal: aplicar cambios sobre la copia del browser", () => {
   it("valida antes de encolar, con los mismos textos que el server", () => {
     const d = base();
     assert.equal(validateOp(d, { kind: "createItem", id: id(9), input: { type: "movie", name: " " } }, t), t.errors.nameMissing);
+    // Lo que ya está no se carga dos veces, ni sin señal.
+    const existing = d.items[0];
+    assert.equal(
+      validateOp(d, { kind: "createItem", id: id(9), input: { type: existing.type, name: existing.name.toUpperCase(), attributes: existing.attributes } }, t),
+      t.errors.duplicateItem(existing.name),
+    );
     assert.equal(validateOp(d, { kind: "createShelf", id: id(9), input: { name: "Pelis", kind: "shelf" } }, t), t.errors.duplicateContainer);
     assert.equal(validateOp(d, { kind: "updateSticker", id: MOVIES, input: { color: "#000000", base: "series" } }, t), t.errors.stickerBaseLocked);
     assert.equal(validateOp(d, { kind: "deleteSticker", id: MOVIES, moveTo: null }, t), t.errors.stickerInUse);

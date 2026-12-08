@@ -114,6 +114,17 @@ export function mapAlbum(rg: ReleaseGroup): CatalogResult {
 
 let nextMusicBrainz = 0;
 
+async function withRetries<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (attempt >= retries || !String(error).includes(" 503")) throw error;
+      await musicBrainzSlot();
+    }
+  }
+}
+
 /** Espera hasta que pase un segundo desde el último pedido a MusicBrainz. */
 async function musicBrainzSlot() {
   const now = Date.now();
@@ -122,17 +133,36 @@ async function musicBrainzSlot() {
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 
+/**
+ * La consulta de MusicBrainz: cada palabra tiene que estar en el título o en el artista. Sin campo,
+ * MusicBrainz busca sólo en el título: "Cerati" traía "Gracias Cerati" y no sus discos. Las palabras
+ * van entre comillas para que un signo de Lucene (`:`, `-`, `(`) no rompa la consulta.
+ *
+ * `artistname` y no `artist`: con `artist` y más de una palabra MusicBrainz contesta siempre 503
+ * ("ocupado"), y no es carga, es la consulta (probado alternando las dos).
+ */
+export function albumQuery(query: string): string {
+  const terms = query
+    .replace(/["\\]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 8);
+  return terms.map((t) => `(releasegroup:"${t}" OR artistname:"${t}")`).join(" AND ");
+}
+
 /** Busca de a `PAGE_SIZE` desde `offset` ("Ver más" pide la tanda siguiente). */
 export async function searchAlbums(query: string, offset = 0): Promise<ResultsPage<CatalogResult>> {
   const q = query.trim();
   if (!q) return emptyPage;
   await musicBrainzSlot();
   const url = new URL("https://musicbrainz.org/ws/2/release-group/");
-  url.searchParams.set("query", q);
+  url.searchParams.set("query", albumQuery(q));
   url.searchParams.set("fmt", "json");
   url.searchParams.set("limit", String(PAGE_SIZE));
   url.searchParams.set("offset", String(offset));
-  const data = await getJson<{ "release-groups": ReleaseGroup[]; count: number }>(url);
+  // MusicBrainz contesta 503 ("ocupado") cuando está cargado o se le pide más de uno por segundo
+  // desde la misma IP: se reintenta dos veces, cada una en su turno.
+  const data = await withRetries(() => getJson<{ "release-groups": ReleaseGroup[]; count: number }>(url));
   const groups = data["release-groups"];
   // Primero los álbumes; los simples y compilados después (dentro de cada tanda: "Ver más" agrega
   // la siguiente abajo, sin reordenar lo que ya se ve).

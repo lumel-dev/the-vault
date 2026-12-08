@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { coverUrl, isValidCover } from "@/lib/covers";
-import { mapSearchItem, searchTmdb, tvSeasons } from "@/lib/tmdb";
+import { castLabel, mapSearchItem, searchTmdb, searchTmdbPeople, tvSeasons } from "@/lib/tmdb";
 
 describe("covers", () => {
   it("arma la URL de TMDB con el tamaño pedido", () => {
@@ -92,6 +92,109 @@ describe("tmdb", () => {
     const { posterPath, seasons } = await tvSeasons(4607, "es");
     assert.equal(posterPath, "/show.jpg");
     assert.deepEqual(seasons, [{ seasonNumber: 1, name: "Temporada 1", year: "2004", episodeCount: 25, posterPath: "/s1.jpg" }]);
+  });
+
+  it("el elenco son los cinco primeros de los créditos, en su orden", () => {
+    const cast = ["F", "B", "A", "D", "C", "E"].map((name, i) => ({ name, order: [5, 1, 0, 3, 2, 4][i] }));
+    assert.equal(castLabel(cast), "A, B, C, D, E");
+    assert.equal(castLabel([]), null);
+    assert.equal(castLabel(undefined), null);
+  });
+
+  it("el elenco nunca pasa de 200 caracteres y no corta un nombre por la mitad", () => {
+    const long = Array.from({ length: 5 }, (_, i) => ({ name: `${"x".repeat(60)}${i}`, order: i }));
+    const label = castLabel(long)!;
+    assert.ok(label.length <= 200);
+    assert.equal(label.split(", ").length, 3);
+  });
+
+  it("la serie trae creación y elenco de toda la serie", async () => {
+    process.env.TMDB_API_TOKEN = "t";
+    let url = "";
+    globalThis.fetch = (async (u: URL) => {
+      url = String(u);
+      return Response.json({ created_by: [{ name: "Vince Gilligan" }], aggregate_credits: { cast: [{ name: "Bryan Cranston", order: 0 }, { name: "Aaron Paul", order: 1 }] } });
+    }) as unknown as typeof fetch;
+    const show = await tvSeasons(1396, "es");
+    assert.ok(url.includes("append_to_response=aggregate_credits"));
+    assert.equal(show.creator, "Vince Gilligan");
+    assert.equal(show.cast, "Bryan Cranston, Aaron Paul");
+  });
+
+  it("por persona: la más popular con todas las palabras en el nombre, y su obra de la más conocida a la menos", async () => {
+    process.env.TMDB_API_TOKEN = "t";
+    globalThis.fetch = (async (u: URL) => {
+      const path = new URL(String(u)).pathname;
+      if (path.endsWith("/search/person")) return Response.json({ results: [{ id: 1, name: "Hanks Otro Señor" }, { id: 31, name: "Tom Hanks" }] });
+      assert.ok(path.endsWith("/person/31/combined_credits"), path);
+      return Response.json({
+        cast: [
+          { id: 862, media_type: "movie", title: "Toy Story", vote_count: 18000, character: "Woody (voice)" },
+          { id: 13, media_type: "movie", title: "Forrest Gump", vote_count: 27000, character: "Forrest" },
+          { id: 99, media_type: "tv", name: "Talk Show", vote_count: 90000, genre_ids: [10767], character: "Guest" },
+          { id: 98, media_type: "movie", title: "Documental", vote_count: 50000, character: "Self" },
+        ],
+        crew: [
+          { id: 13, media_type: "movie", title: "Forrest Gump", vote_count: 27000, job: "Producer" },
+          { id: 5, media_type: "movie", title: "That Thing You Do!", vote_count: 900, job: "Director" },
+          { id: 6, media_type: "movie", title: "Algo", vote_count: 99999, job: "Producer" },
+        ],
+      });
+    }) as unknown as typeof fetch;
+    const page = await searchTmdbPeople("tom hanks", "es");
+    assert.deepEqual(page.results.map((r) => r.title), ["Forrest Gump", "Toy Story", "That Thing You Do!"]);
+    assert.equal(page.results[0].person, "Tom Hanks");
+    assert.equal(page.hasMore, false);
+  });
+
+  it("por persona: si ningún nombre tiene lo buscado, no trae nada (\"toy story\" no es una persona)", async () => {
+    process.env.TMDB_API_TOKEN = "t";
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return Response.json({ results: [{ id: 7, name: "Story Toyota" }, { id: 8, name: "Tony Storey" }] });
+    }) as unknown as typeof fetch;
+    const page = await searchTmdbPeople("toy story", "es");
+    assert.deepEqual(page.results, []);
+    assert.equal(calls, 1, "no pide la filmografía de nadie");
+  });
+
+  it("por persona: \"seven brad pitt\" es Brad Pitt filtrado por título, y tolera \"Se7en\"", async () => {
+    process.env.TMDB_API_TOKEN = "t";
+    const asked: string[] = [];
+    globalThis.fetch = (async (u: URL) => {
+      const url = new URL(String(u));
+      if (url.pathname.endsWith("/search/person")) {
+        const q = url.searchParams.get("query")!;
+        asked.push(q);
+        return Response.json({ results: q === "brad pitt" ? [{ id: 287, name: "Brad Pitt" }] : [] });
+      }
+      return Response.json({
+        cast: [
+          { id: 550, media_type: "movie", title: "El club de la pelea", original_title: "Fight Club", vote_count: 30000, character: "Tyler Durden" },
+          { id: 807, media_type: "movie", title: "Se7en: Los Siete Pecados Capitales", original_title: "Se7en", vote_count: 21000, character: "Mills" },
+        ],
+      });
+    }) as unknown as typeof fetch;
+    const page = await searchTmdbPeople("seven brad pitt", "es");
+    assert.deepEqual(page.results.map((r) => r.id), [807]);
+    assert.equal(page.results[0].person, "Brad Pitt");
+    assert.ok(asked.includes("seven brad pitt") && asked.includes("brad pitt"));
+    assert.deepEqual((await searchTmdbPeople("brad pitt seven", "es")).results.map((r) => r.id), [807], "también con el nombre primero");
+  });
+
+  it("por persona: con una sola palabra, sólo alguien conocido (\"matrix\" no trae a Aurora Matrix)", async () => {
+    process.env.TMDB_API_TOKEN = "t";
+    globalThis.fetch = (async (u: URL) => {
+      const url = new URL(String(u));
+      if (url.pathname.endsWith("/search/person")) {
+        const q = url.searchParams.get("query");
+        return Response.json({ results: q === "matrix" ? [{ id: 1, name: "Aurora Matrix", popularity: 0.4 }] : [{ id: 2, name: "Aurora Hanks", popularity: 0.4 }, { id: 31, name: "Tom Hanks", popularity: 40 }] });
+      }
+      return Response.json({ cast: [{ id: 13, media_type: "movie", title: "Forrest Gump", vote_count: 1, character: "Forrest" }] });
+    }) as unknown as typeof fetch;
+    assert.deepEqual((await searchTmdbPeople("matrix", "es")).results, []);
+    assert.equal((await searchTmdbPeople("hanks", "es")).results[0]?.person, "Tom Hanks");
   });
 
   it("sin token falla claro en vez de pegarle a la API", async () => {

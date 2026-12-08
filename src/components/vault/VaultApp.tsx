@@ -28,6 +28,7 @@ import type { VaultItem, VaultShelf } from "@/lib/queries";
 import { search } from "@/lib/search";
 import { isSortKey, SORT_KEYS, sortItems, type SortKey } from "@/lib/sort";
 import { completeTranslations } from "@/lib/actions/items";
+import { completeCredits } from "@/lib/actions/credits";
 import { refreshSagas } from "@/lib/actions/sagas";
 import { refreshSeriesSeasons } from "@/lib/actions/series";
 import { setLocaleAction } from "@/lib/actions/auth";
@@ -239,6 +240,26 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
       refreshingSagas.current = false;
     })();
   }, [movieCount, tmdbEnabled]);
+
+  // El elenco (y la creación de las series) de lo cargado antes de que se guardara, para buscar por
+  // actor: una vez al abrir, de a tandas. El server sabe qué falta y qué ya consultó sin éxito.
+  const completingCredits = useRef(false);
+  const tmdbTitles = items.filter((i) => i.externalSource === "tmdb" && (i.type === "movie" || i.type === "series")).length;
+  useEffect(() => {
+    if (!tmdbEnabled || completingCredits.current || !navigator.onLine || tmdbTitles === 0) return;
+    completingCredits.current = true;
+    void (async () => {
+      try {
+        for (let round = 0; round < 50; round++) {
+          const res = await completeCredits();
+          if (!res.ok || res.data.remaining === 0 || res.data.done === 0) break;
+        }
+      } catch {
+        // Sin señal: se completa la próxima vez.
+      }
+      completingCredits.current = false;
+    })();
+  }, [tmdbTitles, tmdbEnabled]);
 
   const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia("(max-width: 767px)").matches, () => false);
   const storedView = useSyncExternalStore(subscribeView, readView, () => "grilla" as View);

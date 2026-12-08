@@ -175,6 +175,20 @@ export const movieSagas = pgTable("movie_sagas", {
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Elenco (y en las series, creación) de cada título de TMDB, para completar los objetos cargados
+ * antes de que se guardaran. Catálogo, como `series_seasons`. Lo que vale para buscar está en
+ * `items.attributes` (`cast`, `creator`); esta tabla dice qué ya se consultó, y con nulos, que TMDB
+ * no tenía nada (así no se vuelve a preguntar en cada apertura).
+ */
+export const tmdbCredits = pgTable("tmdb_credits", {
+  // El `external_id` de `items` ("movie:348", "tv:1399").
+  externalId: text("external_id").primaryKey(),
+  cast: text("cast"),
+  creator: text("creator"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Cada saga, con sus películas en los dos idiomas. Se vuelve a consultar cada tanto: salen secuelas. */
 export const sagas = pgTable("sagas", {
   // El id de la "collection" de TMDB.

@@ -21,6 +21,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useSeries } from "./SeriesContext";
 import { useStickers } from "./StickersContext";
 import { useLiveSearch } from "@/lib/use-live-search";
+import { usePagedResults } from "@/lib/use-paged-results";
 import { Cover } from "./Cover";
 
 interface Props {
@@ -337,18 +338,23 @@ function TmdbPicker({
   searchOnMount: boolean;
   onPick: (pick: Pick) => void;
 }) {
-  const [results, setResults] = useState<TmdbResult[] | null>(null);
+  const { t } = useI18n();
+  const paged = usePagedResults(
+    (q, offset) => searchTmdbAction(kind, q, offset),
+    (r) => String(r.id),
+    (error) => toast.error(error || t.offline.search),
+  );
+  const results = paged.results;
   const [show, setShow] = useState<TmdbResult | null>(null);
   const [seasons, setSeasons] = useState<TmdbSeason[] | null>(null);
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
   const [showGenre, setShowGenre] = useState<string | null>(null);
   const [loadingSeasons, startSeasons] = useTransition();
-  const { t } = useI18n();
   const live = useLiveSearch(
-    (q) => searchTmdbAction(kind, q),
-    (res) => {
+    (q) => searchTmdbAction(kind, q).then((res) => ({ q, res })),
+    ({ q, res }) => {
       if (!res.ok) return void toast.error(res.error);
-      setResults(res.data);
+      paged.show(q, res.data);
       setShow(null);
       setSeasons(null);
     },
@@ -382,7 +388,7 @@ function TmdbPicker({
         if (res.data.genre) extra.genre = res.data.genre;
         onPick({ ...base, attributes: { ...base.attributes, ...extra }, sagaId: res.data.sagaId ?? undefined });
       });
-      setResults(null);
+      paged.clear();
       return;
     }
     setShow(r);
@@ -443,7 +449,7 @@ function TmdbPicker({
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
             <span>{results.length ? t.form.pick : t.form.nothingFound}</span>
-            <button type="button" onClick={() => setResults(null)} aria-label={t.form.closeResults} className="hover:text-foreground">
+            <button type="button" onClick={paged.clear} aria-label={t.form.closeResults} className="hover:text-foreground">
               <X className="size-4" />
             </button>
           </div>
@@ -467,6 +473,7 @@ function TmdbPicker({
               ))}
             </ul>
           )}
+          <MoreResults paged={paged} />
         </div>
       )}
 
@@ -513,16 +520,21 @@ function CatalogPicker({
   searchOnMount: boolean;
   onPick: (r: CatalogResult & { catalog: "openlibrary" | "musicbrainz" }) => void;
 }) {
-  const [results, setResults] = useState<CatalogResult[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const books = catalog === "books";
   const { t } = useI18n();
+  const paged = usePagedResults(
+    (q, offset) => searchCatalogAction(catalog, q, offset),
+    (r) => r.externalId,
+    (error) => toast.error(error || t.offline.search),
+  );
+  const results = paged.results;
   // MusicBrainz acepta un pedido por segundo: con discos se espera más a que se deje de tipear.
   const live = useLiveSearch(
-    (q) => searchCatalogAction(catalog, q),
-    (res) => {
+    (q) => searchCatalogAction(catalog, q).then((res) => ({ q, res })),
+    ({ q, res }) => {
       if (!res.ok) return void toast.error(res.error);
-      setResults(res.data);
+      paged.show(q, res.data);
     },
     { delay: books ? 350 : 700, initialQuery: searchOnMount ? query : "" },
   );
@@ -559,7 +571,7 @@ function CatalogPicker({
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
             <span>{results.length ? t.form.pick : t.form.nothingFound}</span>
-            <button type="button" onClick={() => setResults(null)} aria-label={t.form.closeResults} className="hover:text-foreground">
+            <button type="button" onClick={paged.clear} aria-label={t.form.closeResults} className="hover:text-foreground">
               <X className="size-4" />
             </button>
           </div>
@@ -572,7 +584,7 @@ function CatalogPicker({
                     onClick={() => {
                       setPicked(r.externalId);
                       onPick({ ...r, catalog: books ? "openlibrary" : "musicbrainz" });
-                      setResults(null);
+                      paged.clear();
                     }}
                     className={cn("w-full rounded-md p-1 text-left transition hover:bg-accent", picked === r.externalId && "bg-accent ring-1 ring-primary")}
                   >
@@ -584,8 +596,21 @@ function CatalogPicker({
               ))}
             </ul>
           )}
+          <MoreResults paged={paged} />
         </div>
       )}
     </div>
+  );
+}
+
+/** "Ver más": la tanda siguiente de la misma búsqueda, abajo de lo que ya se ve. */
+function MoreResults({ paged }: { paged: { hasMore: boolean; loadingMore: boolean; more: () => void } }) {
+  const { t } = useI18n();
+  if (!paged.hasMore) return null;
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={paged.more} disabled={paged.loadingMore} className="mt-2 w-full">
+      {paged.loadingMore && <Loader2 className="animate-spin" />}
+      {t.form.moreResults}
+    </Button>
   );
 }

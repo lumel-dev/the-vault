@@ -38,7 +38,8 @@ Auth.js v5, dnd-kit, Tailwind v4 y shadcn/ui. Está en castellano y en inglés.
   tipo.
 - **Número de inventario** correlativo por usuario (N.º 0142), escrito en el lomo: sirve para
   anotarlo en el objeto real. No se reutiliza al borrar.
-- **Alta desde TMDB**: buscás el título y vienen nombre, año, género, sinopsis, dirección y tapa.
+- **Alta desde TMDB**: buscás el título y vienen nombre, año, género, sinopsis, dirección y tapa
+  (de a 12 resultados; "Ver más" trae los siguientes, también en libros y discos).
   En una serie elegís la temporada, que tiene su propia tapa. "Agregar y cargar otro" deja el
   lugar y el formato para seguir cargando.
 - **Arrastrar**: en el mueble, un lomo se lleva a otro estante o caja y cae en el hueco que marca

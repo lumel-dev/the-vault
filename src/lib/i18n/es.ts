@@ -207,6 +207,7 @@ const es = {
     pick: "Elegí el que es:",
     nothingFound: "No encontré nada con ese nombre.",
     closeResults: "Cerrar resultados",
+    moreResults: "Ver más",
     tmdbOff: "La búsqueda en TMDB no está configurada: cargalo a mano y se va a ver con la tapa genérica.",
     tmdbMovie: "Buscá la película en TMDB",
     tmdbTv: "Buscá la serie en TMDB",

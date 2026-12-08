@@ -43,13 +43,39 @@ describe("tmdb", () => {
       return Response.json({ results: [{ id: 1, name: "Lost", first_air_date: "2004-09-22", poster_path: null }] });
     }) as typeof fetch;
 
-    const results = await searchTmdb("tv", "lost", "es");
+    const { results } = await searchTmdb("tv", "lost", "es");
     assert.equal(results[0].title, "Lost");
     assert.equal(results[0].year, "2004");
     assert.equal(seen!.auth, "Bearer secreto");
     assert.ok(!seen!.url.includes("secreto"));
     assert.ok(seen!.url.includes("/search/tv"));
     assert.ok(seen!.url.includes("language=es-MX"));
+  });
+
+  it("\"Ver más\" arma tandas de 12 sobre las páginas de 20 de TMDB", async () => {
+    process.env.TMDB_API_TOKEN = "t";
+    const pages: string[] = [];
+    // Página n: ids (n-1)*20+1 … n*20, 45 resultados en total (3 páginas).
+    globalThis.fetch = (async (url: URL) => {
+      const n = Number(new URL(String(url)).searchParams.get("page"));
+      pages.push(String(n));
+      const ids = Array.from({ length: 20 }, (_, i) => (n - 1) * 20 + i + 1).filter((id) => id <= 45);
+      return Response.json({ total_results: 45, total_pages: 3, results: ids.map((id) => ({ id, title: `P${id}` })) });
+    }) as typeof fetch;
+
+    const first = await searchTmdb("movie", "x", "es");
+    assert.deepEqual(first.results.map((r) => r.id), Array.from({ length: 12 }, (_, i) => i + 1));
+    assert.equal(first.hasMore, true);
+    assert.deepEqual(pages, ["1"]);
+
+    pages.length = 0;
+    const second = await searchTmdb("movie", "x", "es", 12);
+    assert.deepEqual(second.results.map((r) => r.id), Array.from({ length: 12 }, (_, i) => i + 13), "cruza de la página 1 a la 2");
+    assert.deepEqual(pages.sort(), ["1", "2"]);
+
+    const last = await searchTmdb("movie", "x", "es", 36);
+    assert.deepEqual(last.results.map((r) => r.id), [37, 38, 39, 40, 41, 42, 43, 44, 45]);
+    assert.equal(last.hasMore, false);
   });
 
   it("las temporadas no incluyen los especiales (temporada 0)", async () => {

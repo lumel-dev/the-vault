@@ -58,6 +58,7 @@ const es = {
     logout: "Salir",
   },
   top: {
+    home: "The Vault: ir a Toda la casa",
     searchLabel: "Buscar en la colección",
     searchPlaceholder: "¿Lo tengo? Buscá un título, una temporada, un director…",
     searchPlaceholderShort: "¿Lo tengo?",

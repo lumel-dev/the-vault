@@ -53,6 +53,7 @@ const en: Messages = {
     logout: "Sign out",
   },
   top: {
+    home: "The Vault: go to the whole house",
     searchLabel: "Search the collection",
     searchPlaceholder: "Do I have it? Search a title, a season, a director…",
     searchPlaceholderShort: "Do I have it?",

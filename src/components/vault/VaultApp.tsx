@@ -502,6 +502,10 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
           view={view}
           onView={pickView}
           onAdd={() => setItemDialog({ kind: "create", stickerId: type !== "all" ? type : undefined, shelfId: createShelfId })}
+          onHome={() => {
+            setFocus("all");
+            setSelectedId(null);
+          }}
           userName={userName}
           logout={logout}
           matchCount={matches && q.trim() ? matches.size : null}
@@ -653,6 +657,7 @@ function TopBar({
   view,
   onView,
   onAdd,
+  onHome,
   userName,
   logout,
   matchCount,
@@ -665,6 +670,8 @@ function TopBar({
   view: View;
   onView: (v: View) => void;
   onAdd: () => void;
+  /** El logo lleva a "Toda la casa" (deja la búsqueda y el sticker elegidos). */
+  onHome: () => void;
   userName: string;
   logout: React.ReactNode;
   matchCount: number | null;
@@ -674,10 +681,11 @@ function TopBar({
     <header className="sticky top-0 z-20 border-b-[3px] border-kraft-dark bg-kraft">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-2.5 md:h-16 md:flex-nowrap md:px-5 md:py-0">
         <h1 className="order-1">
-          <span className="sr-only">The Vault</span>
-          <span aria-hidden>
-            <LogoTape />
-          </span>
+          <button type="button" onClick={onHome} aria-label={t.top.home} className="block cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-marker/40">
+            <span aria-hidden>
+              <LogoTape />
+            </span>
+          </button>
         </h1>
 
         <label className="relative order-3 w-full md:order-2 md:w-auto md:flex-1">

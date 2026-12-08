@@ -112,8 +112,9 @@ contrato; uno que lo cambia, lo actualiza.
   `images.unoptimized` está a propósito: el optimizador de Next cachearía las tapas en el disco del
   contenedor.
 - **Las tapas subidas a mano sí** (`upload` + el id de la fila en `covers`, bytea). El browser las
-  achica antes (`shrinkImage`: 800 px, WebP o JPG en Safari) porque una server action acepta hasta
-  1 MB; `uploadCoverAction` mira el tipo por los primeros bytes, no por lo que dice el browser. Se
+  achica antes (`shrinkImage`: 800 px, WebP o JPG en Safari) para que la base no crezca de más; el
+  techo es 10 MB (`serverActions.bodySizeLimit` en `next.config.ts` y `MAX_BYTES`, que van juntos).
+  `uploadCoverAction` mira el tipo por los primeros bytes, no por lo que dice el browser. Se
   sirven en `/api/tapas/<id>` sólo a su dueño, `immutable`. Se borran al borrar el objeto o
   cambiarle la tapa (`dropUploadedCover`, que es `server-only` y **no** una action: recibe el
   usuario). Una subida y después cancelada queda huérfana: pesa decenas de KB. El service worker

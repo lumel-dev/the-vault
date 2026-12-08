@@ -7,8 +7,11 @@ import { covers } from "@/lib/db/schema";
 import { messages } from "@/lib/i18n";
 import { getUserLocale } from "@/lib/i18n/server";
 
-/** El browser la achica antes de subirla (unas decenas de KB); 1 MB es el techo de una server action. */
-const MAX_BYTES = 1_000_000;
+/**
+ * El browser la achica antes de subirla (unas decenas de KB); 10 MB es el techo, el mismo que
+ * `serverActions.bodySizeLimit` en `next.config.ts`.
+ */
+const MAX_BYTES = 10 * 1024 * 1024;
 
 /** Qué es la imagen según sus primeros bytes: el `type` que manda el browser no se cree. */
 function sniff(bytes: Uint8Array): string | null {

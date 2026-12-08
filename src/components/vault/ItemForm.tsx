@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, ImageUp, Loader2, Search, X } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
+import { Check, ImageUp, Loader2, Search } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,9 @@ import { typeDef, type ItemType } from "@/lib/item-types";
 import type { VaultItem, VaultShelf } from "@/lib/queries";
 import type { SagaMovie, TmdbResult, TmdbSeason } from "@/lib/tmdb";
 import { inventoryLabel } from "@/lib/containers";
+import type { ActionResult } from "@/lib/action-result";
+import type { ResultsPage } from "@/lib/results-page";
+import { TypeIcon } from "./TypeIcon";
 import { findDuplicate } from "@/lib/duplicates";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/client";
@@ -55,7 +58,6 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
   );
   const sticker = stickers.find((s) => s.id === stickerId) ?? stickerOf(item ?? { stickerId: null, type: "movie" });
   const type = sticker.base;
-  const [initialType] = useState(type);
   const [name, setName] = useState(item?.name ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
   const [brand, setBrand] = useState(item?.brand ?? "");
@@ -103,7 +105,7 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
    * Al cargar algo nuevo que ya tiene "hermanos" (otra temporada de la misma serie, otra película
    * de la misma saga), va con ellos.
    */
-  function placeLikeSiblings(externalId: string, sagaId?: string) {
+  function placeLikeSiblings(externalId: string, sagaId: string | undefined, forType: string) {
     if (editing || placeTouched) return;
     const siblings = items.filter((i) => i.externalId === externalId || (sagaId && i.type === "movie" && i.externalId && sagas.movies[i.externalId] === sagaId));
     if (!siblings.length) return;
@@ -112,7 +114,7 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
     setShelfId(last.shelfId);
     // Y con el mismo sticker (si es del mismo tipo: "Anime" en vez de "Series").
     const theirs = stickerOf(last);
-    if (theirs.id && theirs.base === type) setStickerId(theirs.id);
+    if (theirs.id && theirs.base === forType) setStickerId(theirs.id);
   }
 
   function setAttr(key: string, value: string) {
@@ -120,22 +122,43 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
   }
 
   const [round, setRound] = useState(0);
-  const pickerKey = `${type}-${round}`;
+  const pickerKey = String(round);
   // Lo que se suma al agregar (otras temporadas, películas de la saga, libros). Es del buscador que
-  // lo eligió: si el buscador se rearma (otro tipo, "cargar otro"), deja de valer.
+  // lo eligió: si el buscador se rearma ("cargar otro"), deja de valer.
   const [extrasOf, setExtrasOf] = useState<{ key: string; list: Extra[] }>({ key: "", list: [] });
   const extras = extrasOf.key === pickerKey ? extrasOf.list : [];
   const setExtras = (list: Extra[]) => setExtrasOf({ key: pickerKey, list });
 
   /** Lo que ya está en la bóveda, con la regla de `src/lib/duplicates.ts`. */
-  const owns = (c: { name: string; externalId: string; attributes: Record<string, string> }) =>
-    Boolean(findDuplicate({ type, name: c.name, externalId: c.externalId, attributes: c.attributes }, items));
+  const owns = (forType: ItemType, c: { name: string; externalId: string; attributes: Record<string, string> }) =>
+    Boolean(findDuplicate({ type: forType, name: c.name, externalId: c.externalId, attributes: c.attributes }, items));
   const twin = name.trim()
     ? findDuplicate({ type, name: name.trim(), externalId: external?.id ?? null, attributes: attrs }, items, item?.id)
     : null;
-  // Lo escrito en el buscador de catálogo vive acá y no en el buscador: al cambiar de tipo, el
-  // buscador se rearma y vuelve a buscar lo mismo en el catálogo del tipo nuevo.
+  // Lo escrito en el buscador vive acá: "Agregar y cargar otro" lo limpia.
   const [lookup, setLookup] = useState(item?.name ?? "");
+
+  /** El formato que queda al cambiar de tipo: el elegido si vale para el nuevo, si no el primero. */
+  function formatFor(forType: ItemType, current: string | undefined): Record<string, string> {
+    const options = typeDef(forType).fields.find((f) => f.key === "format")?.options;
+    if (!options) return {};
+    return { format: current && options.includes(current) ? current : options[0] };
+  }
+
+  /**
+   * Lo elegido en el buscador completa el formulario, y su tipo manda: el sticker pasa al de ese
+   * tipo (salvo que el elegido ya sea de ese tipo, como "Anime" para una serie).
+   */
+  function choose(c: Chosen) {
+    const changed = c.type !== type;
+    if (changed) setStickerId(stickers.find((s) => s.base === c.type)?.id ?? stickerId);
+    setName(c.name);
+    setAttrs((a) => (changed || c.replace ? { ...formatFor(c.type, a.format), ...c.attributes } : { ...a, ...c.attributes }));
+    if (c.overview && (changed || !description.trim())) setDescription(c.overview);
+    setCover(c.cover);
+    setExternal(c.external);
+    placeLikeSiblings(c.external.id, c.sagaId, c.type);
+  }
 
   /** Después de "Agregar y cargar otro": queda el lugar, el tipo y el formato; lo demás se limpia. */
   function resetForNext() {
@@ -208,52 +231,18 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
 
   return (
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      {def.tmdb && (
-        <TmdbPicker
-          key={pickerKey}
-          kind={def.tmdb}
-          enabled={tmdbEnabled}
-          query={lookup}
-          onQueryChange={setLookup}
-          searchOnMount={round > 0 || type !== initialType}
-          onPick={(pick) => {
-            setName(pick.name);
-            setAttrs((a) => ({ ...a, ...pick.attributes }));
-            if (pick.overview && !description.trim()) setDescription(pick.overview);
-            setCover(pick.posterPath ? { source: "tmdb", ref: pick.posterPath } : null);
-            setExternal({ source: "tmdb", id: pick.externalId });
-            placeLikeSiblings(pick.externalId, pick.sagaId);
-          }}
-          onExtras={setExtras}
-          owns={owns}
-        />
-      )}
-      {def.catalog && (
-        <CatalogPicker
-          key={pickerKey}
-          catalog={def.catalog}
-          query={lookup}
-          onQueryChange={setLookup}
-          searchOnMount={round > 0 || type !== initialType}
-          onPick={(r) => {
-            setName(r.title);
-            // Lo que trae el catálogo pisa lo que estaba; el formato elegido queda.
-            setAttrs((a) => {
-              // El formato elegido queda si vale para este tipo (el form arranca en DVD, que no es
-              // un formato de música); si no, el primero de la lista (CD para un disco).
-              const options = def.fields.find((f) => f.key === "format")?.options;
-              const format = options ? (a.format && options.includes(a.format) ? a.format : options[0]) : undefined;
-              return { ...(format ? { format } : {}), ...r.attributes };
-            });
-            setCover(r.cover);
-            setExternal({ source: r.catalog, id: r.externalId });
-            placeLikeSiblings(r.externalId);
-          }}
-          onUnpick={unpick}
-          onExtras={setExtras}
-          owns={owns}
-        />
-      )}
+      <CatalogSearch
+        key={round}
+        tmdbEnabled={tmdbEnabled}
+        currentType={type as ItemType}
+        query={lookup}
+        onQueryChange={setLookup}
+        searchOnMount={round > 0}
+        onPick={choose}
+        onUnpick={unpick}
+        onExtras={setExtras}
+        owns={owns}
+      />
 
       <div className="grid gap-5 sm:grid-cols-[9.5rem_1fr]">
         <div className="mx-auto w-32 sm:mx-0 sm:w-auto">
@@ -406,16 +395,6 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
   );
 }
 
-interface Pick {
-  name: string;
-  attributes: Record<string, string>;
-  overview: string | null;
-  posterPath: string | null;
-  externalId: string;
-  /** La saga de TMDB de una película, cuando ya se sabe. */
-  sagaId?: string;
-}
-
 /**
  * Lo que se carga además del objeto del formulario, en el mismo "Agregar": otras temporadas de la
  * serie, otras películas de la saga, otros libros o discos elegidos en los resultados.
@@ -435,7 +414,7 @@ export interface Extra {
 }
 
 /** Si ya está en la bóveda (la misma regla que al guardar: `src/lib/duplicates.ts`). */
-type Owns = (candidate: { name: string; externalId: string; attributes: Record<string, string> }) => boolean;
+type Owns = (type: ItemType, candidate: { name: string; externalId: string; attributes: Record<string, string> }) => boolean;
 
 function OwnedMark() {
   const { t } = useI18n();
@@ -455,38 +434,181 @@ function SelectedMark() {
   );
 }
 
+/** Lo que se eligió en el buscador, ya con el tipo que le corresponde. */
+export interface Chosen {
+  type: ItemType;
+  name: string;
+  attributes: Record<string, string>;
+  overview: string | null;
+  cover: CoverRef | null;
+  external: { source: "tmdb" | "openlibrary" | "musicbrainz"; id: string };
+  sagaId?: string;
+  /** Lo que trae pisa los atributos que había (libros y discos); si no, se suma (TMDB llega en dos pasos). */
+  replace?: boolean;
+}
+
+type GroupKind = "movie" | "tv" | "books" | "albums";
+
+const GROUP_TYPE: Record<GroupKind, ItemType> = { movie: "movie", tv: "series", books: "book", albums: "music" };
+
+/** Un resultado de cualquier catálogo, como lo dibuja el buscador. */
+interface Tile {
+  key: string;
+  title: string;
+  subtitle: string | null;
+  cover: CoverRef | null;
+}
+
+function tmdbTile(kind: "movie" | "tv", r: TmdbResult): Tile {
+  return { key: `${kind}:${r.id}`, title: r.title, subtitle: r.year, cover: r.posterPath ? { source: "tmdb", ref: r.posterPath } : null };
+}
+
+function catalogTile(r: CatalogResult): Tile {
+  return { key: r.externalId, title: r.title, subtitle: [r.by, r.year].filter(Boolean).join(" · ") || null, cover: r.cover };
+}
+
 /**
- * Buscar el título en TMDB y traer nombre, año, tapa y sinopsis. En una serie, después de elegirla
- * se eligen las temporadas (una o varias): cada temporada tiene su propia tapa, que es la del DVD.
- * En una película de una saga, se pueden marcar también las otras películas de la saga.
+ * Una fuente del buscador (películas, series, libros o discos): busca sola, con su propia espera
+ * (MusicBrainz acepta un pedido por segundo) y descartando lo que llega tarde, y tiene su "Ver más".
+ * Lo que se tipea llega por `query`; Enter, por `submitted`.
  */
-function TmdbPicker({
+function ResultGroup<T>({
   kind,
-  enabled,
+  query,
+  submitted,
+  searchOnMount,
+  fetchPage,
+  keyOf,
+  tile,
+  isOwned,
+  isOn,
+  onClick,
+}: {
+  kind: GroupKind;
+  query: string;
+  submitted: number;
+  searchOnMount: boolean;
+  fetchPage: (q: string, offset: number) => Promise<ActionResult<ResultsPage<T>>>;
+  keyOf: (r: T) => string;
+  tile: (r: T) => Tile;
+  isOwned: (r: T) => boolean;
+  isOn: (r: T) => boolean;
+  onClick: (r: T) => void;
+}) {
+  const { t } = useI18n();
+  const [failed, setFailed] = useState(false);
+  const paged = usePagedResults(fetchPage, keyOf, () => setFailed(true));
+  const live = useLiveSearch(
+    (q) => fetchPage(q, 0).then((res) => ({ q, res })),
+    ({ q, res }) => {
+      if (!res.ok) return setFailed(true);
+      setFailed(false);
+      paged.show(q, res.data);
+    },
+    { delay: kind === "albums" ? 700 : 350, initialQuery: searchOnMount ? query : "" },
+  );
+
+  // Lo escrito vive en el formulario; cada fuente busca cuando cambia. Es sincronizar con la red,
+  // que es justo para lo que está un efecto.
+  const typed = useRef(query);
+  useEffect(() => {
+    if (typed.current === query) return;
+    typed.current = query;
+    if (!query.trim()) paged.clear();
+    live.schedule(query);
+  }, [query, live, paged]);
+  const lastSubmit = useRef(submitted);
+  useEffect(() => {
+    if (lastSubmit.current === submitted) return;
+    lastSubmit.current = submitted;
+    live.now(query);
+  }, [submitted, query, live]);
+
+  const results = paged.results;
+  if (!results && !live.searching && !failed) return null;
+  const label = t.form.group[kind];
+
+  return (
+    <section aria-label={label}>
+      <h3 className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+        <TypeIcon type={GROUP_TYPE[kind]} className="size-3.5" />
+        {label}
+        {live.searching && <Loader2 className="size-3 animate-spin" />}
+        {results && !results.length && <span className="font-normal">· {t.form.nothingFound}</span>}
+        {failed && <span className="font-normal">· {t.offline.search}</span>}
+      </h3>
+      {results && results.length > 0 && (
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {results.map((r) => {
+            const tl = tile(r);
+            const have = isOwned(r);
+            const on = isOn(r);
+            return (
+              <li key={tl.key}>
+                <button
+                  type="button"
+                  onClick={() => onClick(r)}
+                  disabled={have}
+                  aria-pressed={on}
+                  className={cn(
+                    "relative w-full rounded-md p-1 text-left transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent",
+                    on && "bg-accent ring-1 ring-primary",
+                  )}
+                >
+                  <Cover type={GROUP_TYPE[kind]} name={tl.title} coverSource={tl.cover?.source} coverRef={tl.cover?.ref} size="sm" />
+                  {have ? <OwnedMark /> : on && <SelectedMark />}
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-tight font-medium">{tl.title}</p>
+                  {tl.subtitle && <p className="truncate text-[11px] text-muted-foreground">{tl.subtitle}</p>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {results && <MoreResults paged={paged} />}
+    </section>
+  );
+}
+
+/**
+ * El buscador del formulario: lo que se tipea se busca en todos los catálogos a la vez (películas y
+ * series en TMDB, libros en Open Library, discos en MusicBrainz) y los resultados vienen agrupados.
+ * Elegir uno pone el tipo y el sticker solos. Primero va el grupo del tipo que ya está elegido.
+ *
+ * - Una película: trae dirección, género y su saga, para marcar también las otras de la saga.
+ * - Una serie: se eligen una o varias temporadas (cada una con su tapa, la del DVD).
+ * - Libros y discos: se marcan uno o varios, también de búsquedas distintas; el primero va al
+ *   formulario y los demás se suman al agregar. Marcar algo de otro tipo empieza de nuevo.
+ */
+function CatalogSearch({
+  tmdbEnabled,
+  currentType,
   query,
   onQueryChange,
   searchOnMount,
   onPick,
+  onUnpick,
   onExtras,
   owns,
 }: {
-  kind: "movie" | "tv";
-  enabled: boolean;
+  tmdbEnabled: boolean;
+  currentType: ItemType;
   query: string;
   onQueryChange: (q: string) => void;
   searchOnMount: boolean;
-  onPick: (pick: Pick) => void;
+  onPick: (chosen: Chosen) => void;
+  onUnpick: () => void;
   onExtras: (extras: Extra[]) => void;
   owns: Owns;
 }) {
   const { t } = useI18n();
-  const paged = usePagedResults(
-    (q, offset) => searchTmdbAction(kind, q, offset),
-    (r) => String(r.id),
-    (error) => toast.error(error || t.offline.search),
-  );
-  const results = paged.results;
-  const [show, setShow] = useState<TmdbResult | null>(null);
+  const [submitted, setSubmitted] = useState(0);
+  // Después de elegir una película o una serie, los resultados se pliegan para dejar a la vista las
+  // temporadas o la saga; tipear de nuevo (o "Ver resultados") los vuelve a mostrar.
+  const [folded, setFolded] = useState(false);
+
+  // Película o serie elegida.
+  const [show, setShow] = useState<{ kind: "movie" | "tv"; r: TmdbResult } | null>(null);
   const [seasons, setSeasons] = useState<TmdbSeason[] | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [showGenre, setShowGenre] = useState<string | null>(null);
@@ -496,68 +618,64 @@ function TmdbPicker({
   // Lo mismo en refs, para cuando llega la dirección y el género de una película marcada.
   const marked = useRef<string[]>([]);
   const movieDetails = useRef<Record<string, Record<string, string>>>({});
-  const live = useLiveSearch(
-    (q) => searchTmdbAction(kind, q).then((res) => ({ q, res })),
-    ({ q, res }) => {
-      if (!res.ok) return void toast.error(res.error);
-      paged.show(q, res.data);
-      setShow(null);
-      setSeasons(null);
-    },
-    { initialQuery: searchOnMount && enabled ? query : "" },
-  );
 
-  if (!enabled) {
-    return (
-      <p className="rounded-lg border border-dashed px-3 py-2.5 text-xs text-muted-foreground">
-        {t.form.tmdbOff}
-      </p>
-    );
+  // Libros o discos marcados (de un solo catálogo a la vez).
+  const [selected, setSelected] = useState<{ kind: "books" | "albums"; list: CatalogResult[] } | null>(null);
+
+  function resetChoice() {
+    setShow(null);
+    setSeasons(null);
+    setSelectedSeasons([]);
+    setSaga(null);
+    setSelectedMovies([]);
+    marked.current = [];
+    setSelected(null);
+    onExtras([]);
   }
 
-  function seasonPick(r: TmdbResult, s: TmdbSeason | undefined, genre: string | null): Pick {
+  function seasonPick(r: TmdbResult, s: TmdbSeason | undefined, genre: string | null): Chosen {
     return {
+      type: "series",
       name: r.title,
       attributes: { ...(s ? { season: String(s.seasonNumber), ...(s.year ? { year: s.year } : {}) } : {}), ...(genre ? { genre } : {}) },
       overview: r.overview,
-      posterPath: s?.posterPath ?? r.posterPath,
-      externalId: `tv:${r.id}`,
+      cover: (s?.posterPath ?? r.posterPath) ? { source: "tmdb", ref: (s?.posterPath ?? r.posterPath)! } : null,
+      external: { source: "tmdb", id: `tv:${r.id}` },
     };
   }
 
-  function choose(r: TmdbResult) {
-    setSelectedSeasons([]);
-    setSelectedMovies([]);
-    marked.current = [];
-    setSaga(null);
-    onExtras([]);
-    if (kind === "movie") {
-      setShow(r);
-      const base: Pick = {
-        name: r.title,
-        attributes: r.year ? { year: r.year } : {},
-        overview: r.overview,
-        posterPath: r.posterPath,
-        externalId: `movie:${r.id}`,
-      };
-      onPick(base);
-      // Dirección, géneros y saga vienen en otra llamada; si falla, queda lo demás.
-      void movieDetailsAction(r.id).then((res) => {
-        if (!res.ok) return;
-        const extra: Record<string, string> = {};
-        if (res.data.director) extra.director = res.data.director;
-        if (res.data.genre) extra.genre = res.data.genre;
-        onPick({ ...base, attributes: { ...base.attributes, ...extra }, sagaId: res.data.sagaId ?? undefined });
-        if (res.data.sagaId) {
-          void sagaMoviesAction(Number(res.data.sagaId)).then((s) => {
-            if (s.ok && s.data.movies.length > 1) setSaga(s.data);
-          });
-        }
-      });
-      paged.clear();
-      return;
-    }
-    setShow(r);
+  function chooseMovie(r: TmdbResult) {
+    resetChoice();
+    setShow({ kind: "movie", r });
+    setFolded(true);
+    const base: Chosen = {
+      type: "movie",
+      name: r.title,
+      attributes: r.year ? { year: r.year } : {},
+      overview: r.overview,
+      cover: r.posterPath ? { source: "tmdb", ref: r.posterPath } : null,
+      external: { source: "tmdb", id: `movie:${r.id}` },
+    };
+    onPick(base);
+    // Dirección, géneros y saga vienen en otra llamada; si falla, queda lo demás.
+    void movieDetailsAction(r.id).then((res) => {
+      if (!res.ok) return;
+      const extra: Record<string, string> = {};
+      if (res.data.director) extra.director = res.data.director;
+      if (res.data.genre) extra.genre = res.data.genre;
+      onPick({ ...base, attributes: { ...base.attributes, ...extra }, sagaId: res.data.sagaId ?? undefined });
+      if (res.data.sagaId) {
+        void sagaMoviesAction(Number(res.data.sagaId)).then((s) => {
+          if (s.ok && s.data.movies.length > 1) setSaga(s.data);
+        });
+      }
+    });
+  }
+
+  function chooseShow(r: TmdbResult) {
+    resetChoice();
+    setShow({ kind: "tv", r });
+    setFolded(true);
     onPick(seasonPick(r, undefined, null));
     startSeasons(async () => {
       const res = await tvSeasonsAction(r.id);
@@ -570,23 +688,15 @@ function TmdbPicker({
 
   /** Marcar o desmarcar una temporada: la primera marcada va al formulario, el resto se suma. */
   function toggleSeason(s: TmdbSeason) {
-    if (!show || !seasons) return;
+    if (!show || show.kind !== "tv" || !seasons) return;
     const next = (selectedSeasons.includes(s.seasonNumber) ? selectedSeasons.filter((n) => n !== s.seasonNumber) : [...selectedSeasons, s.seasonNumber]).sort((a, b) => a - b);
     setSelectedSeasons(next);
     const chosen = next.map((n) => seasons.find((x) => x.seasonNumber === n)!);
-    onPick(seasonPick(show, chosen[0], showGenre));
+    onPick(seasonPick(show.r, chosen[0], showGenre));
     onExtras(
       chosen.slice(1).map((x) => {
-        const p = seasonPick(show, x, showGenre);
-        return {
-          key: `${p.externalId}#${x.seasonNumber}`,
-          name: p.name,
-          attributes: p.attributes,
-          overview: p.overview,
-          cover: p.posterPath ? { source: "tmdb", ref: p.posterPath } : null,
-          external: { source: "tmdb", id: p.externalId },
-          sameWork: true,
-        };
+        const p = seasonPick(show.r, x, showGenre);
+        return { key: `${p.external.id}#${x.seasonNumber}`, name: p.name, attributes: p.attributes, overview: p.overview, cover: p.cover, external: p.external, sameWork: true };
       }),
     );
   }
@@ -614,7 +724,6 @@ function TmdbPicker({
     marked.current = next;
     onExtras(sagaExtras(next));
     if (!next.includes(m.externalId) || movieDetails.current[m.externalId]) return;
-    // Dirección y género llegan en otra llamada; si falla, se carga sin eso.
     void movieDetailsAction(Number(m.externalId.slice("movie:".length))).then((res) => {
       if (!res.ok) return;
       const extra: Record<string, string> = {};
@@ -625,80 +734,100 @@ function TmdbPicker({
     });
   }
 
-  const otherMovies = saga?.movies.filter((m) => m.externalId !== (show ? `movie:${show.id}` : "")) ?? [];
+  function toggleCatalog(kind: "books" | "albums", r: CatalogResult) {
+    const source = kind === "books" ? "openlibrary" : "musicbrainz";
+    const type = GROUP_TYPE[kind];
+    // Marcar algo de otro catálogo (o después de una película o serie) empieza de nuevo.
+    const current = selected?.kind === kind ? selected.list : [];
+    if (selected?.kind !== kind) resetChoice();
+    const on = current.some((s) => s.externalId === r.externalId);
+    const next = on ? current.filter((s) => s.externalId !== r.externalId) : [...current, r];
+    setSelected(next.length ? { kind, list: next } : null);
+    if (!next.length) onUnpick();
+    else if (next[0].externalId !== current[0]?.externalId) {
+      onPick({ type, name: next[0].title, attributes: next[0].attributes, overview: null, cover: next[0].cover, external: { source, id: next[0].externalId }, replace: true });
+    }
+    onExtras(next.slice(1).map((s) => ({ key: s.externalId, name: s.title, attributes: s.attributes, overview: null, cover: s.cover, external: { source, id: s.externalId } })));
+  }
+
+  const kinds: GroupKind[] = [...(tmdbEnabled ? (["movie", "tv"] as const) : []), "books", "albums"];
+  // El grupo del tipo elegido en el formulario va primero.
+  const ordered = [...kinds].sort((a, b) => Number(GROUP_TYPE[b] === currentType) - Number(GROUP_TYPE[a] === currentType));
+  const otherMovies = show?.kind === "movie" && saga ? saga.movies.filter((m) => m.externalId !== `movie:${show.r.id}`) : [];
+  const hasQuery = Boolean(query.trim());
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-background/40 p-3">
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => {
-              onQueryChange(e.target.value);
-              live.schedule(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              live.now(query);
-            }}
-            placeholder={kind === "movie" ? t.form.tmdbMovie : t.form.tmdbTv}
-            className="pr-8 pl-8"
-            aria-label={t.form.tmdbAria}
-          />
-          {(live.searching || loadingSeasons) && (
-            <Loader2 className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-          )}
-        </div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => {
+            onQueryChange(e.target.value);
+            setFolded(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            setFolded(false);
+            setSubmitted((n) => n + 1);
+          }}
+          placeholder={t.form.searchAll}
+          className="pr-8 pl-8"
+          aria-label={t.form.searchAllAria}
+        />
+        {loadingSeasons && <Loader2 className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
       </div>
+      {!tmdbEnabled && <p className="text-xs text-muted-foreground">{t.form.tmdbOff}</p>}
 
-      {live.failed && <p className="text-xs text-muted-foreground">{t.offline.search}</p>}
-
-      {results && (
-        <div>
-          <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-            <span>{results.length ? t.form.pick : t.form.nothingFound}</span>
-            <button type="button" onClick={paged.clear} aria-label={t.form.closeResults} className="hover:text-foreground">
-              <X className="size-4" />
-            </button>
-          </div>
-          {results.length > 0 && (
-            <ul className="grid max-h-72 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
-              {results.map((r) => {
+      {hasQuery && (
+        <div className={cn("grid max-h-[26rem] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto pr-1", folded && "hidden")}>
+          {ordered.map((kind) =>
+            kind === "movie" || kind === "tv" ? (
+              <ResultGroup<TmdbResult>
+                key={kind}
+                kind={kind}
+                query={query}
+                submitted={submitted}
+                searchOnMount={searchOnMount}
+                fetchPage={(q, offset) => searchTmdbAction(kind, q, offset)}
+                keyOf={(r) => String(r.id)}
+                tile={(r) => tmdbTile(kind, r)}
                 // Una película que ya está no se elige; una serie sí (se le suman temporadas).
-                const have = kind === "movie" && owns({ name: r.title, externalId: `movie:${r.id}`, attributes: {} });
-                return (
-                  <li key={r.id}>
-                    <button
-                      type="button"
-                      onClick={() => choose(r)}
-                      disabled={have}
-                      className={cn(
-                        "relative w-full rounded-md p-1 text-left transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent",
-                        show?.id === r.id && "bg-accent ring-1 ring-primary",
-                      )}
-                    >
-                      <Cover type={kind === "movie" ? "movie" : "series"} name={r.title} coverSource="tmdb" coverRef={r.posterPath} size="sm" />
-                      {have && <OwnedMark />}
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-tight">{r.title}</p>
-                      {r.year && <p className="text-[11px] text-muted-foreground">{r.year}</p>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                isOwned={(r) => kind === "movie" && owns("movie", { name: r.title, externalId: `movie:${r.id}`, attributes: {} })}
+                isOn={(r) => show?.kind === kind && show.r.id === r.id}
+                onClick={(r) => (kind === "movie" ? chooseMovie(r) : chooseShow(r))}
+              />
+            ) : (
+              <ResultGroup<CatalogResult>
+                key={kind}
+                kind={kind}
+                query={query}
+                submitted={submitted}
+                searchOnMount={searchOnMount}
+                fetchPage={(q, offset) => searchCatalogAction(kind, q, offset)}
+                keyOf={(r) => r.externalId}
+                tile={catalogTile}
+                isOwned={(r) => owns(GROUP_TYPE[kind], { name: r.title, externalId: r.externalId, attributes: {} })}
+                isOn={(r) => selected?.kind === kind && selected.list.some((s) => s.externalId === r.externalId)}
+                onClick={(r) => toggleCatalog(kind, r)}
+              />
+            ),
           )}
-          <MoreResults paged={paged} />
         </div>
       )}
+      {hasQuery && folded && (
+        <button type="button" onClick={() => setFolded(false)} className="justify-self-start text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
+          {t.form.showResults}
+        </button>
+      )}
 
-      {kind === "tv" && show && seasons && (
+      {show?.kind === "tv" && seasons && (
         <div>
-          <p className="mb-1.5 text-xs text-muted-foreground">{t.form.whichSeason(show.title)}</p>
+          <p className="mb-1.5 text-xs text-muted-foreground">{t.form.whichSeason(show.r.title)}</p>
           <ul className="flex gap-2 overflow-x-auto pb-1">
             {seasons.map((s) => {
-              const have = owns({ name: show.title, externalId: `tv:${show.id}`, attributes: { season: String(s.seasonNumber) } });
+              const have = owns("series", { name: show.r.title, externalId: `tv:${show.r.id}`, attributes: { season: String(s.seasonNumber) } });
               const on = selectedSeasons.includes(s.seasonNumber);
               return (
                 <li key={s.seasonNumber} className="w-20 shrink-0">
@@ -712,7 +841,7 @@ function TmdbPicker({
                       on && "bg-accent ring-1 ring-primary",
                     )}
                   >
-                    <Cover type="series" name={s.name} coverSource="tmdb" coverRef={s.posterPath ?? show.posterPath} size="sm" />
+                    <Cover type="series" name={s.name} coverSource="tmdb" coverRef={s.posterPath ?? show.r.posterPath} size="sm" />
                     {have ? <OwnedMark /> : on && <SelectedMark />}
                     <p className="mt-1 truncate text-[11px]">{t.form.seasonChip(s.seasonNumber)}</p>
                   </button>
@@ -723,12 +852,12 @@ function TmdbPicker({
         </div>
       )}
 
-      {kind === "movie" && saga && otherMovies.length > 0 && (
+      {otherMovies.length > 0 && saga && (
         <div>
           <p className="mb-1.5 text-xs text-muted-foreground">{t.form.sagaOthers(saga.name)}</p>
           <ul className="flex gap-2 overflow-x-auto pb-1">
             {otherMovies.map((m) => {
-              const have = owns({ name: m.title, externalId: m.externalId, attributes: {} });
+              const have = owns("movie", { name: m.title, externalId: m.externalId, attributes: {} });
               const on = selectedMovies.includes(m.externalId);
               return (
                 <li key={m.externalId} className="w-20 shrink-0">
@@ -751,140 +880,6 @@ function TmdbPicker({
               );
             })}
           </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Buscar un libro en Open Library o un disco en MusicBrainz: trae título, autor o artista, año y
- * tapa (la tapa de los discos la sirve Cover Art Archive y a veces no existe: se ve la genérica).
- * Se pueden marcar varios, también de búsquedas distintas: el primero va al formulario y los demás
- * se suman al agregar.
- */
-function CatalogPicker({
-  catalog,
-  query,
-  onQueryChange,
-  searchOnMount,
-  onPick,
-  onUnpick,
-  onExtras,
-  owns,
-}: {
-  catalog: "books" | "albums";
-  query: string;
-  onQueryChange: (q: string) => void;
-  searchOnMount: boolean;
-  onPick: (r: CatalogResult & { catalog: "openlibrary" | "musicbrainz" }) => void;
-  /** Se desmarcó todo: el formulario vuelve a quedar vacío. */
-  onUnpick: () => void;
-  onExtras: (extras: Extra[]) => void;
-  owns: Owns;
-}) {
-  const [selected, setSelected] = useState<CatalogResult[]>([]);
-  const books = catalog === "books";
-  const source = books ? "openlibrary" : "musicbrainz";
-  const { t } = useI18n();
-  const paged = usePagedResults(
-    (q, offset) => searchCatalogAction(catalog, q, offset),
-    (r) => r.externalId,
-    (error) => toast.error(error || t.offline.search),
-  );
-  const results = paged.results;
-  // MusicBrainz acepta un pedido por segundo: con discos se espera más a que se deje de tipear.
-  const live = useLiveSearch(
-    (q) => searchCatalogAction(catalog, q).then((res) => ({ q, res })),
-    ({ q, res }) => {
-      if (!res.ok) return void toast.error(res.error);
-      paged.show(q, res.data);
-    },
-    { delay: books ? 350 : 700, initialQuery: searchOnMount ? query : "" },
-  );
-
-  function toggle(r: CatalogResult) {
-    const on = selected.some((s) => s.externalId === r.externalId);
-    const next = on ? selected.filter((s) => s.externalId !== r.externalId) : [...selected, r];
-    setSelected(next);
-    if (!next.length) onUnpick();
-    else if (next[0].externalId !== selected[0]?.externalId) onPick({ ...next[0], catalog: source });
-    onExtras(
-      next.slice(1).map((s) => ({
-        key: s.externalId,
-        name: s.title,
-        attributes: s.attributes,
-        overview: null,
-        cover: s.cover,
-        external: { source, id: s.externalId },
-      })),
-    );
-  }
-
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-background/40 p-3">
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => {
-              onQueryChange(e.target.value);
-              live.schedule(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              live.now(query);
-            }}
-            placeholder={books ? t.form.booksPlaceholder : t.form.albumsPlaceholder}
-            className="pr-8 pl-8"
-            aria-label={books ? t.form.booksAria : t.form.albumsAria}
-          />
-          {live.searching && (
-            <Loader2 className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-          )}
-        </div>
-      </div>
-
-      {live.failed && <p className="text-xs text-muted-foreground">{t.offline.search}</p>}
-
-      {results && (
-        <div>
-          <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-            <span>{results.length ? t.form.pickMany : t.form.nothingFound}</span>
-            <button type="button" onClick={paged.clear} aria-label={t.form.closeResults} className="hover:text-foreground">
-              <X className="size-4" />
-            </button>
-          </div>
-          {results.length > 0 && (
-            <ul className="grid max-h-72 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
-              {results.map((r) => {
-                const have = owns({ name: r.title, externalId: r.externalId, attributes: {} });
-                const on = selected.some((s) => s.externalId === r.externalId);
-                return (
-                  <li key={r.externalId}>
-                    <button
-                      type="button"
-                      onClick={() => toggle(r)}
-                      disabled={have}
-                      aria-pressed={on}
-                      className={cn(
-                        "relative w-full rounded-md p-1 text-left transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent",
-                        on && "bg-accent ring-1 ring-primary",
-                      )}
-                    >
-                      <Cover type={books ? "book" : "music"} name={r.title} coverSource={r.cover?.source} coverRef={r.cover?.ref} size="sm" />
-                      {have ? <OwnedMark /> : on && <SelectedMark />}
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-tight font-medium">{r.title}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">{[r.by, r.year].filter(Boolean).join(" · ")}</p>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <MoreResults paged={paged} />
         </div>
       )}
     </div>

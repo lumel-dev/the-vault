@@ -126,8 +126,8 @@ contrato; uno que lo cambia, lo actualiza.
 - **Agregar varios** (`ItemForm`): el buscador elige el objeto del formulario y además una lista de
   `Extra` (otras temporadas, otras películas de la saga vía `sagaMoviesAction`, otros libros o
   discos). Cada extra es un `createItem` propio con el mismo sticker y lugar; las temporadas
-  (`sameWork`) heredan formato, género y sinopsis del formulario. Los extras son del buscador que
-  los eligió (`pickerKey`): al cambiar de tipo o "cargar otro" se descartan. Desde la ficha,
+  (`sameWork`) heredan formato, género y sinopsis del formulario. Los extras son de la ronda del
+  buscador (`pickerKey`): "cargar otro" los descarta, y marcar algo de otro tipo empieza de nuevo. Desde la ficha,
   `ItemPanel` agrega una temporada o película que falta copiando sticker, lugar y formato.
 - **Tapas y CORS**: todas las `<img>` de tapas van con `crossOrigin="anonymous"`. TMDB sólo manda
   `Access-Control-Allow-Origin` cuando el pedido trae `Origin`; si un `<img>` común cachea la
@@ -317,8 +317,12 @@ Action"). Con un solo contenedor no hay forma soportada de mantener los ids viej
 - **Todo buscador busca mientras se tipea**, sin botón (Enter busca ya). Los que van a la red usan
   `useLiveSearch` (`src/lib/use-live-search.ts`): espera a que se deje de tipear y descarta las
   respuestas viejas. MusicBrainz admite un pedido por segundo: `searchAlbums` los espacia en el
-  server. Lo escrito en el buscador del formulario vive en `ItemForm`: al cambiar de tipo se
-  busca lo mismo en el catálogo nuevo.
+  server.
+- **El buscador del formulario busca en todos los catálogos a la vez** (`CatalogSearch` en
+  `ItemForm`): un `ResultGroup` por fuente (películas y series en TMDB, libros, discos), cada uno
+  con su espera, su descarte de respuestas viejas y su "Ver más". Lo escrito vive en `ItemForm`
+  y llega a cada grupo por prop (un efecto dispara la búsqueda). Elegir algo pone el tipo y el
+  sticker solos (`choose`); el grupo del tipo elegido va primero.
 - **Los catálogos traen de a 12 (`PAGE_SIZE`) y "Ver más" pide la tanda siguiente** de la misma
   búsqueda con `offset` (`usePagedResults`, `src/lib/use-paged-results.ts`). TMDB pagina de a 20
   fijo: `searchTmdb` pide las dos páginas que cubre una tanda y corta. Una tanda que llega después

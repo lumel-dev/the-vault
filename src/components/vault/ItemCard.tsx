@@ -1,5 +1,6 @@
 "use client";
 
+import { Tooltip } from "@base-ui/react/tooltip";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { CSSProperties, ReactNode } from "react";
@@ -252,6 +253,31 @@ function SpineBody({ item, striking, selected }: { item: VaultItem; striking: bo
   );
 }
 
+const itemTooltipHandle = Tooltip.createHandle<string>();
+
+/**
+ * Tooltip compartido para todas las tarjetas de la grilla: un único portal y un único delay
+ * compartido al pasar el puntero de una tarjeta a otra.
+ */
+export function ItemGridTooltip({ disabled = false, children }: { disabled?: boolean; children: ReactNode }) {
+  return (
+    <Tooltip.Provider delay={250} closeDelay={0}>
+      <Tooltip.Root handle={itemTooltipHandle} disabled={disabled}>
+        {({ payload }) => (
+          <Tooltip.Portal>
+            <Tooltip.Positioner side="top" sideOffset={6} collisionPadding={8} className="z-50">
+              <Tooltip.Popup className="max-w-xs rounded-md bg-marker px-2.5 py-1.5 text-xs font-medium break-words text-on-marker shadow-md duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
+                {payload}
+              </Tooltip.Popup>
+            </Tooltip.Positioner>
+          </Tooltip.Portal>
+        )}
+      </Tooltip.Root>
+      {children}
+    </Tooltip.Provider>
+  );
+}
+
 /** Lo que tienen en común todas las formas: se abre con click y se arrastra a otro contenedor. */
 function SortableShell({
   item,
@@ -273,6 +299,7 @@ function SortableShell({
     disabled: { draggable: false, droppable: !sortable },
   });
   const { t } = useI18n();
+  const tooltipLabel = item.type === "series" && item.attributes.season ? `${item.name} · T${item.attributes.season}` : item.name;
   return (
     <li
       ref={setNodeRef}
@@ -280,16 +307,22 @@ function SortableShell({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn("touch-manipulation list-none", isDragging && "opacity-30", className)}
     >
-      <button
-        type="button"
-        onClick={() => onOpen(item)}
-        className="block w-full cursor-pointer rounded-[3px] text-left outline-none focus-visible:ring-3 focus-visible:ring-marker active:cursor-grabbing"
-        aria-label={t.grid.cardAria(item.name)}
-        {...attributes}
-        {...listeners}
+      <Tooltip.Trigger
+        handle={itemTooltipHandle}
+        payload={tooltipLabel}
+        render={
+          <button
+            type="button"
+            onClick={() => onOpen(item)}
+            className="block w-full cursor-pointer rounded-[3px] text-left outline-none focus-visible:ring-3 focus-visible:ring-marker active:cursor-grabbing"
+            aria-label={t.grid.cardAria(item.name)}
+            {...attributes}
+            {...listeners}
+          />
+        }
       >
         {children}
-      </button>
+      </Tooltip.Trigger>
     </li>
   );
 }

@@ -43,7 +43,7 @@ import { shelfSpots, whereabouts, whereLabel } from "@/lib/where";
 import { ContainerDialog, type ContainerDialogMode } from "./ContainerDialog";
 import { ContainerRail, DROP_PREFIX } from "./ContainerRail";
 import { ContainerIcon } from "./ContainerIcon";
-import { DENSITIES, isDensity, ItemCard, ItemCardBody, type Density } from "./ItemCard";
+import { DENSITIES, isDensity, ItemCard, ItemCardBody, ItemGridTooltip, type Density } from "./ItemCard";
 import { ItemDialog, type ItemDialogMode } from "./ItemDialog";
 import { ItemPanel } from "./ItemPanel";
 import { Sticker } from "./Sticker";
@@ -619,6 +619,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                 q={q}
                 sort={sort}
                 onSort={setSort}
+                dragging={gridDragItem !== null}
                 title={focus === "all" ? t.rail.wholeHouse : focus === "none" ? t.rail.unplaced : shelves.find((s) => s.id === focus)?.name ?? t.rail.containers}
               />
             )}
@@ -878,6 +879,7 @@ function GridView({
   q,
   sort,
   onSort,
+  dragging,
   title,
 }: {
   items: VaultItem[];
@@ -898,6 +900,7 @@ function GridView({
   q: string;
   sort: SortKey;
   onSort: (s: SortKey) => void;
+  dragging: boolean;
   title: string;
 }) {
   const manual = sort === "manual";
@@ -937,34 +940,36 @@ function GridView({
           </div>
         )
       ) : (
-        <SortableContext items={items.map((i) => i.id)} strategy={rectSortingStrategy}>
-          {groups ? (
-            <div className="grid gap-7">
-              {groups.map((g) => {
-                const shelf = g.id ? shelves.find((s) => s.id === g.id) : undefined;
-                const name = shelf?.name ?? t.rail.unplaced;
-                return (
-                  <section key={g.id ?? "none"} aria-label={name}>
-                    <h3 className="mb-3">
-                      <button
-                        type="button"
-                        onClick={() => onFocus(g.id ?? "none")}
-                        className="inline-flex items-center gap-2 text-left text-marker hover:opacity-80"
-                      >
-                        <ContainerIcon kind={shelf?.kind ?? null} className="size-4" />
-                        <span className="tape -rotate-1 px-2.5 py-0.5 text-base">{name}</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">{g.items.length}</span>
-                      </button>
-                    </h3>
-                    <ItemList items={g.items} density={density} pendingDelete={pendingDelete} selectedId={selectedId} onOpen={onOpen} sort={sort} />
-                  </section>
-                );
-              })}
-            </div>
-          ) : (
-            <ItemList items={items} density={density} pendingDelete={pendingDelete} selectedId={selectedId} onOpen={onOpen} sort={sort} />
-          )}
-        </SortableContext>
+        <ItemGridTooltip disabled={dragging}>
+          <SortableContext items={items.map((i) => i.id)} strategy={rectSortingStrategy}>
+            {groups ? (
+              <div className="grid gap-7">
+                {groups.map((g) => {
+                  const shelf = g.id ? shelves.find((s) => s.id === g.id) : undefined;
+                  const name = shelf?.name ?? t.rail.unplaced;
+                  return (
+                    <section key={g.id ?? "none"} aria-label={name}>
+                      <h3 className="mb-3">
+                        <button
+                          type="button"
+                          onClick={() => onFocus(g.id ?? "none")}
+                          className="inline-flex items-center gap-2 text-left text-marker hover:opacity-80"
+                        >
+                          <ContainerIcon kind={shelf?.kind ?? null} className="size-4" />
+                          <span className="tape -rotate-1 px-2.5 py-0.5 text-base">{name}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">{g.items.length}</span>
+                        </button>
+                      </h3>
+                      <ItemList items={g.items} density={density} pendingDelete={pendingDelete} selectedId={selectedId} onOpen={onOpen} sort={sort} />
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <ItemList items={items} density={density} pendingDelete={pendingDelete} selectedId={selectedId} onOpen={onOpen} sort={sort} />
+            )}
+          </SortableContext>
+        </ItemGridTooltip>
       )}
       <p className="mt-6 text-xs text-muted-foreground">
         {manual ? t.grid.hintManual : t.grid.hintSorted(t.sort[sort].toLowerCase(), t.sort.manual)}

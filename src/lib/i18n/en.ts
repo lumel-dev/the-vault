@@ -106,6 +106,10 @@ const en: Messages = {
     hintManual: "Drag a cover onto a container to store it there, or between the others to reorder it.",
     hintSorted: (by: string, manual: string) => `Sorted by ${by}. Drag something onto a container to store it there; to arrange by hand, pick "${manual}".`,
     cardAria: (name: string) => `${name}. Enter to see where it is; space to drag.`,
+    dragContainerAria: (name: string) => `Reorder ${name}`,
+    dropHere: "Drop here to store in this container",
+    selectedCount: (n: number) => `${n} selected`,
+    clearSelection: "Clear selection",
     noGenre: "No genre",
     noYear: "No year",
     dragInstructions: "To pick up an item, press space. Move it with the arrow keys and drop it with space. Escape cancels.",
@@ -140,6 +144,7 @@ const en: Messages = {
   },
   toast: {
     moved: (item: string, place: string) => `${item} → ${place}`,
+    movedMany: (n: number, place: string) => `${n === 1 ? "1 item" : `${n} items`} → ${place}`,
     arranged: (container: string, by: string) => `${container} is now sorted by ${by}`,
     leaving: (name: string) => `${name} leaves the vault`,
     added: (name: string) => `Added ${name}`,

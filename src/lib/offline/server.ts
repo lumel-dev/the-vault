@@ -8,7 +8,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { ActionResult } from "@/lib/action-result";
 import { createItem, deleteItem, placeItem, reorderItems, updateItem } from "@/lib/actions/items";
-import { createShelf, deleteShelf, updateShelf } from "@/lib/actions/shelves";
+import { createShelf, deleteShelf, reorderShelves, updateShelf } from "@/lib/actions/shelves";
 import { createSticker, deleteSticker, updateSticker } from "@/lib/actions/stickers";
 import { db } from "@/lib/db";
 import { items, shelves, stickers } from "@/lib/db/schema";
@@ -42,6 +42,8 @@ async function run(op: Op): Promise<ActionResult<object | undefined>> {
       return updateShelf(op.id, op.input as ShelfInput);
     case "deleteShelf":
       return deleteShelf(op.id);
+    case "reorderShelves":
+      return reorderShelves(op.ids);
     case "createSticker":
       return createSticker(op.input as StickerInput, op.id);
     case "updateSticker":

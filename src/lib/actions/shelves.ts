@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/lib/action-result";
 import { requireUserId } from "@/lib/auth/session";
@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { shelves } from "@/lib/db/schema";
 import { messages, type Messages } from "@/lib/i18n";
 import { getUserLocale } from "@/lib/i18n/server";
+import { z } from "zod";
 import { clientId, shelfSchema, type ShelfInput } from "@/lib/schemas";
 
 export type { ShelfInput } from "@/lib/schemas";
@@ -95,6 +96,36 @@ export async function deleteShelf(id: string): Promise<ActionResult> {
     .where(and(eq(shelves.id, id), eq(shelves.userId, userId)))
     .returning({ id: shelves.id });
   if (!rows.length) return { ok: false, error: t.errors.containerMissing };
+  revalidatePath("/");
+  return { ok: true, data: undefined };
+}
+
+/**
+ * Cambia el orden de los contenedores: toma las posiciones que ya ocupaban los contenedores
+ * tocados y las reparte en el orden nuevo.
+ */
+export async function reorderShelves(orderedIds: string[]): Promise<ActionResult> {
+  const { userId, t } = await session();
+  const ids = z.array(z.uuid()).max(500).safeParse(orderedIds);
+  if (!ids.success || new Set(ids.data).size !== ids.data.length) return { ok: false, error: t.errors.badOrder };
+  if (!ids.data.length) return { ok: true, data: undefined };
+  const missing = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: shelves.id, position: shelves.position })
+      .from(shelves)
+      .where(and(eq(shelves.userId, userId), inArray(shelves.id, ids.data)))
+      .for("update");
+    if (rows.length !== ids.data.length) return true;
+    const slots = rows.map((r) => r.position).sort((a, b) => a - b);
+    for (let i = 1; i < slots.length; i++) if (slots[i] <= slots[i - 1]) slots[i] = slots[i - 1] + 1;
+    const current = new Map(rows.map((r) => [r.id, r.position]));
+    for (const [i, id] of ids.data.entries()) {
+      if (current.get(id) === slots[i]) continue;
+      await tx.update(shelves).set({ position: slots[i] }).where(eq(shelves.id, id));
+    }
+    return false;
+  });
+  if (missing) return { ok: false, error: t.errors.containerMissing };
   revalidatePath("/");
   return { ok: true, data: undefined };
 }

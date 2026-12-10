@@ -111,6 +111,10 @@ const es = {
     hintManual: "Arrastrá una tapa sobre un contenedor para guardarla ahí, o entre las demás para cambiarle el orden.",
     hintSorted: (by: string, manual: string) => `Ordenado por ${by}. Arrastrá algo sobre un contenedor para guardarlo ahí; para acomodar a mano, elegí "${manual}".`,
     cardAria: (name: string) => `${name}. Enter para ver dónde está; espacio para arrastrar.`,
+    dragContainerAria: (name: string) => `Reordenar ${name}`,
+    dropHere: "Soltá acá para guardar en este contenedor",
+    selectedCount: (n: number) => (n === 1 ? "1 seleccionado" : `${n} seleccionados`),
+    clearSelection: "Limpiar selección",
     noGenre: "Sin género",
     noYear: "Sin año",
     dragInstructions: "Para levantar un objeto, apretá espacio. Movelo con las flechas y soltalo con espacio. Escape cancela.",
@@ -146,6 +150,7 @@ const es = {
   },
   toast: {
     moved: (item: string, place: string) => `${item} → ${place}`,
+    movedMany: (n: number, place: string) => `${n === 1 ? "1 objeto" : `${n} objetos`} → ${place}`,
     arranged: (container: string, by: string) => `${container} quedó ordenado por ${by}`,
     leaving: (name: string) => `${name} sale de la bóveda`,
     added: (name: string) => `Agregaste ${name}`,

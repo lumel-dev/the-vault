@@ -283,12 +283,14 @@ function SortableShell({
   item,
   onOpen,
   sortable,
+  dimmed = false,
   className,
   children,
 }: {
   item: VaultItem;
-  onOpen: (item: VaultItem) => void;
+  onOpen: (item: VaultItem, e?: React.MouseEvent) => void;
   sortable: boolean;
+  dimmed?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -303,9 +305,10 @@ function SortableShell({
   return (
     <li
       ref={setNodeRef}
+      data-grid-item-id={item.id}
       data-keeps-selection=""
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn("touch-manipulation list-none", isDragging && "opacity-30", className)}
+      className={cn("touch-manipulation list-none", (isDragging || dimmed) && "opacity-30", className)}
     >
       <Tooltip.Trigger
         handle={itemTooltipHandle}
@@ -313,7 +316,7 @@ function SortableShell({
         render={
           <button
             type="button"
-            onClick={() => onOpen(item)}
+            onClick={(e) => onOpen(item, e)}
             className="block w-full cursor-pointer rounded-[3px] text-left outline-none focus-visible:ring-3 focus-visible:ring-marker active:cursor-grabbing"
             aria-label={t.grid.cardAria(item.name)}
             {...attributes}
@@ -333,20 +336,22 @@ export function ItemCard({
   onOpen,
   striking,
   selected,
+  dimmed = false,
   sortable = true,
   caption,
   density = "covers",
 }: {
   item: VaultItem;
-  onOpen: (item: VaultItem) => void;
+  onOpen: (item: VaultItem, e?: React.MouseEvent) => void;
   striking: boolean;
   selected: boolean;
+  dimmed?: boolean;
   sortable?: boolean;
   caption?: string;
   density?: Density;
 }) {
   return (
-    <SortableShell item={item} onOpen={onOpen} sortable={sortable} className={density === "spines" ? "group/spine" : undefined}>
+    <SortableShell item={item} onOpen={onOpen} sortable={sortable} dimmed={dimmed} className={density === "spines" ? "group/spine" : undefined}>
       {density === "list" ? (
         <ItemRowBody item={item} striking={striking} selected={selected} caption={caption} />
       ) : density === "spines" ? (

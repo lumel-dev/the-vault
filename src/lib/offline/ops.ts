@@ -20,6 +20,7 @@ export type Op =
   | { kind: "createShelf"; id: string; input: ShelfInput }
   | { kind: "updateShelf"; id: string; input: ShelfInput }
   | { kind: "deleteShelf"; id: string }
+  | { kind: "reorderShelves"; ids: string[] }
   | { kind: "createSticker"; id: string; input: StickerInput }
   | { kind: "updateSticker"; id: string; input: StickerInput }
   | { kind: "deleteSticker"; id: string; moveTo: string | null };
@@ -73,6 +74,7 @@ export const opSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("createShelf"), id: uuid, input }),
   z.object({ kind: z.literal("updateShelf"), id: uuid, input }),
   z.object({ kind: z.literal("deleteShelf"), id: uuid }),
+  z.object({ kind: z.literal("reorderShelves"), ids: z.array(uuid).max(500) }),
   z.object({ kind: z.literal("createSticker"), id: uuid, input }),
   z.object({ kind: z.literal("updateSticker"), id: uuid, input }),
   z.object({ kind: z.literal("deleteSticker"), id: uuid, moveTo: uuid.nullable() }),

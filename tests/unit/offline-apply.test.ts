@@ -102,6 +102,18 @@ describe("cola sin señal: aplicar cambios sobre la copia del browser", () => {
     assert.deepEqual(names(d), ["Brazil", "Alien", "Casablanca"]);
   });
 
+  it("reordenar contenedores actualiza su orden y posiciones", () => {
+    const d = applyOp(base(), { kind: "reorderShelves", ids: [BOX, SHELF] });
+    assert.deepEqual(
+      d.shelves.map((s) => ({ id: s.id, position: s.position })),
+      [
+        { id: BOX, position: 1 },
+        { id: SHELF, position: 2 },
+      ],
+    );
+    assert.equal(validateOp(d, { kind: "reorderShelves", ids: [BOX, id(99)] }, t), t.errors.containerMissing);
+  });
+
   it("editar cambia de lugar sólo si cambió el contenedor", () => {
     const input = { type: "movie", name: "Alien (1979)", shelfId: SHELF };
     let d = applyOp(base(), { kind: "updateItem", id: id(1), input, locale: "es" });

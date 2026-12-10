@@ -198,6 +198,17 @@ export function applyOp(data: VaultData, op: Op, sagas?: SagaCatalog): VaultData
         items: data.items.map((i) => (i.shelfId === op.id ? { ...i, shelfId: null } : i)),
       };
 
+    case "reorderShelves": {
+      const ids = new Set(op.ids);
+      if (ids.size !== op.ids.length) return data;
+      const byId = new Map(data.shelves.map((s) => [s.id, s]));
+      if (op.ids.some((id) => !byId.has(id))) return data;
+      const slots = op.ids.map((id) => byId.get(id)!.position).sort((a, b) => a - b);
+      for (let i = 1; i < slots.length; i++) if (slots[i] <= slots[i - 1]) slots[i] = slots[i - 1] + 1;
+      const queue = op.ids.map((id, i) => ({ ...byId.get(id)!, position: slots[i] }));
+      return { ...data, shelves: data.shelves.map((s) => (ids.has(s.id) ? queue.shift()! : s)) };
+    }
+
     case "createSticker": {
       const parsed = stickerSchema.safeParse(op.input);
       if (data.stickers.some((s) => s.id === op.id) || !parsed.success) return data;
@@ -269,6 +280,8 @@ export function validateOp(data: VaultData, op: Op, t: Messages): string | null 
     }
     case "deleteShelf":
       return data.shelves.some((s) => s.id === op.id) ? null : t.errors.containerMissing;
+    case "reorderShelves":
+      return op.ids.every((id) => data.shelves.some((s) => s.id === id)) ? null : t.errors.containerMissing;
     case "createSticker":
     case "updateSticker": {
       const current = data.stickers.find((s) => s.id === op.id);

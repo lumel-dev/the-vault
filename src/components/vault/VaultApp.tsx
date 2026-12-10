@@ -13,8 +13,10 @@ import {
   type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { CloudOff, CloudUpload, Moon, Plus, Search, Sun, X } from "lucide-react";
+import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useDroppable } from "@dnd-kit/core";
+import { CloudOff, CloudUpload, GripVertical, Moon, Plus, Search, Sun, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
@@ -167,10 +169,31 @@ function subscribeNarrow(cb: () => void) {
   return () => mq.removeEventListener("change", cb);
 }
 
+const GRID_DROP_PREFIX = "grid-shelf:";
+const SORT_SHELF_PREFIX = "sort-shelf:";
+
 const collision: CollisionDetection = (args) => {
-  const hit = pointerWithin(args).find((c) => String(c.id).startsWith(DROP_PREFIX));
-  if (hit) return [hit];
-  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => !String(c.id).startsWith(DROP_PREFIX)) });
+  const activeId = String(args.active.id);
+  if (activeId.startsWith(SORT_SHELF_PREFIX)) {
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((c) => String(c.id).startsWith(SORT_SHELF_PREFIX)),
+    });
+  }
+  const railHit = pointerWithin(args).find((c) => String(c.id).startsWith(DROP_PREFIX));
+  if (railHit) return [railHit];
+
+  const itemContainers = args.droppableContainers.filter((c) => {
+    const id = String(c.id);
+    return !id.startsWith(DROP_PREFIX) && !id.startsWith(GRID_DROP_PREFIX) && !id.startsWith(SORT_SHELF_PREFIX);
+  });
+  const itemPointerHits = pointerWithin({ ...args, droppableContainers: itemContainers });
+  if (itemPointerHits.length > 0) {
+    return closestCenter({ ...args, droppableContainers: itemContainers });
+  }
+  const gridShelfHit = pointerWithin(args).find((c) => String(c.id).startsWith(GRID_DROP_PREFIX));
+  if (gridShelfHit) return [gridShelfHit];
+  return closestCenter({ ...args, droppableContainers: itemContainers });
 };
 
 export function VaultApp({ userId, renderedAt, items: serverItems, stickers: serverStickers, shelves: serverShelves, seriesSeasons, sagas, filters, tmdbEnabled, userName, logout }: Props) {
@@ -281,10 +304,12 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   const railCollapsed = useSyncExternalStore(subscribeRail, readRailCollapsed, () => false);
   const theme = useSyncExternalStore<Theme>(subscribeTheme, currentTheme, () => "light");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(() => new Set());
   const [itemDialog, setItemDialog] = useState<ItemDialogMode | null>(null);
   const [containerDialog, setContainerDialog] = useState<ContainerDialogMode | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Set<string>>(new Set());
-  const [gridDragId, setGridDragId] = useState<string | null>(null);
+  const [gridDragIds, setGridDragIds] = useState<string[]>([]);
+  const [shelfDragId, setShelfDragId] = useState<string | null>(null);
   const timers = useRef(new Map<string, number>());
   const shellRef = useRef<HTMLDivElement>(null);
 
@@ -377,10 +402,11 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
     if (focus !== "all") return [{ id: focus === "none" ? null : focus, items: shown }];
     const known = new Set(shelves.map((s) => s.id));
     const order: (string | null)[] = [...shelves.map((s) => s.id), null];
+    const draggingItems = gridDragIds.length > 0;
     return order
       .map((id) => ({ id, items: shown.filter((i) => (id === null ? !i.shelfId || !known.has(i.shelfId) : i.shelfId === id)) }))
-      .filter((g) => g.items.length > 0);
-  }, [visibleItems, matches, focus, sort, shelves, stickerRank, sagas]);
+      .filter((g) => (g.id === null ? g.items.length > 0 || draggingItems : !matches || g.items.length > 0));
+  }, [visibleItems, matches, focus, sort, shelves, stickerRank, sagas, gridDragIds.length]);
   const gridItems = useMemo(() => gridGroups.flatMap((g) => g.items), [gridGroups]);
 
   const selected = selectedId ? visibleItems.find((i) => i.id === selectedId) ?? null : null;
@@ -412,10 +438,23 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
     toast.success(t.toast.moved(shownName, [w.container, w.level].filter(Boolean).join(" · ")));
   }
 
-  /** Llevar algo a un contenedor (o a "Sin ubicar"): a un mueble llega al final; a "Sin ubicar", primero. */
-  function moveTo(item: VaultItem, shelfId: string | null) {
-    if (!mutate({ kind: "placeItem", id: item.id, shelfId, index: shelfId ? LAST : 0 })) return;
-    toast.success(t.toast.moved(visibleItems.find((i) => i.id === item.id)?.name ?? item.name, shelves.find((s) => s.id === shelfId)?.name ?? t.where.unplaced));
+  /** Llevar uno o varios objetos a un contenedor (o a "Sin ubicar"): a un mueble llegan al final; a "Sin ubicar", primero. */
+  function moveManyTo(ids: string[], shelfId: string | null) {
+    const toMove = ids.map((id) => items.find((i) => i.id === id)).filter((i): i is VaultItem => i !== undefined && i.shelfId !== shelfId);
+    if (toMove.length === 0) return;
+    let moved = 0;
+    for (const item of toMove) {
+      if (mutate({ kind: "placeItem", id: item.id, shelfId, index: shelfId ? LAST : 0 })) moved++;
+    }
+    if (moved === 0) return;
+    setMultiSelectedIds(new Set());
+    const place = shelves.find((s) => s.id === shelfId)?.name ?? t.where.unplaced;
+    if (moved === 1) {
+      const only = toMove[0];
+      toast.success(t.toast.moved(visibleItems.find((i) => i.id === only.id)?.name ?? only.name, place));
+    } else {
+      toast.success(t.toast.movedMany(moved, place));
+    }
   }
 
   /** Sacar de la bóveda: se tacha con fibrón y queda 5 segundos para deshacer. */
@@ -467,35 +506,73 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
     }),
   );
 
-  function onGridDragEnd({ active, over }: DragEndEvent) {
-    setGridDragId(null);
-    if (!over) return;
-    const id = String(active.id);
-    const overId = String(over.id);
-    if (overId.startsWith(DROP_PREFIX)) {
-      const key = overId.slice(DROP_PREFIX.length);
-      const target = key === "none" ? null : key;
-      const item = items.find((i) => i.id === id);
-      if (!item || item.shelfId === target) return;
-      moveTo(item, target);
+  function onGridDragStart(activeId: string) {
+    if (activeId.startsWith(SORT_SHELF_PREFIX)) {
+      setShelfDragId(activeId.slice(SORT_SHELF_PREFIX.length));
       return;
     }
-    if (id === overId || sort !== "manual") return;
-    const dragged = items.find((i) => i.id === id);
-    const target = items.find((i) => i.id === overId);
-    // Soltado sobre un objeto de otro contenedor (la grilla agrupada): va a ese contenedor.
-    if (dragged && target && dragged.shelfId !== target.shelfId) {
-      moveTo(dragged, target.shelfId);
-      return;
+    if (multiSelectedIds.has(activeId) && multiSelectedIds.size > 1) {
+      const ordered = gridItems.filter((i) => multiSelectedIds.has(i.id)).map((i) => i.id);
+      setGridDragIds(ordered.length ? ordered : [activeId]);
+    } else {
+      setMultiSelectedIds(new Set());
+      setGridDragIds([activeId]);
     }
-    const from = gridItems.findIndex((i) => i.id === id);
-    const to = gridItems.findIndex((i) => i.id === overId);
-    if (from < 0 || to < 0) return;
-    // Lo que no se ve en la grilla filtrada conserva su lugar en la colección.
-    mutate({ kind: "reorderItems", ids: arrayMove(gridItems, from, to).map((i) => i.id) });
   }
 
-  const gridDragItem = gridDragId ? items.find((i) => i.id === gridDragId) ?? null : null;
+  function onGridDragEnd({ active, over }: DragEndEvent) {
+    const activeId = String(active.id);
+    if (activeId.startsWith(SORT_SHELF_PREFIX)) {
+      setShelfDragId(null);
+      if (!over) return;
+      const overId = String(over.id);
+      if (!overId.startsWith(SORT_SHELF_PREFIX)) return;
+      const fromId = activeId.slice(SORT_SHELF_PREFIX.length);
+      const toId = overId.slice(SORT_SHELF_PREFIX.length);
+      if (fromId === toId) return;
+      const from = shelves.findIndex((s) => s.id === fromId);
+      const to = shelves.findIndex((s) => s.id === toId);
+      if (from < 0 || to < 0) return;
+      mutate({ kind: "reorderShelves", ids: arrayMove(shelves, from, to).map((s) => s.id) });
+      return;
+    }
+
+    const draggedIds = gridDragIds.length ? gridDragIds : [activeId];
+    setGridDragIds([]);
+    if (!over) return;
+    const overId = String(over.id);
+
+    if (overId.startsWith(DROP_PREFIX) || overId.startsWith(GRID_DROP_PREFIX)) {
+      const prefix = overId.startsWith(DROP_PREFIX) ? DROP_PREFIX : GRID_DROP_PREFIX;
+      const key = overId.slice(prefix.length);
+      const target = key === "none" ? null : key;
+      moveManyTo(draggedIds, target);
+      return;
+    }
+    if (sort !== "manual") return;
+    const target = items.find((i) => i.id === overId);
+    // Soltado sobre un objeto de otro contenedor (la grilla agrupada): va a ese contenedor.
+    if (target && draggedIds.some((id) => items.find((i) => i.id === id)?.shelfId !== target.shelfId)) {
+      moveManyTo(draggedIds, target.shelfId);
+      return;
+    }
+    if (draggedIds.includes(overId)) return;
+    const draggedSet = new Set(draggedIds);
+    const moving = gridItems.filter((i) => draggedSet.has(i.id));
+    const rest = gridItems.filter((i) => !draggedSet.has(i.id));
+    const firstIndexInGrid = gridItems.findIndex((i) => i.id === draggedIds[0]);
+    const overIndexInGrid = gridItems.findIndex((i) => i.id === overId);
+    const targetIndexInRest = rest.findIndex((i) => i.id === overId);
+    if (firstIndexInGrid < 0 || overIndexInGrid < 0 || targetIndexInRest < 0) return;
+    const insertAt = firstIndexInGrid < overIndexInGrid ? targetIndexInRest + 1 : targetIndexInRest;
+    const next = [...rest.slice(0, insertAt), ...moving, ...rest.slice(insertAt)];
+    // Lo que no se ve en la grilla filtrada conserva su lugar en la colección.
+    mutate({ kind: "reorderItems", ids: next.map((i) => i.id) });
+    setMultiSelectedIds(new Set());
+  }
+
+  const gridDragItem = gridDragIds.length > 0 ? items.find((i) => i.id === gridDragIds[0]) ?? null : null;
+  const shelfDragItem = shelfDragId ? shelves.find((s) => s.id === shelfDragId) ?? null : null;
   const createShelfId = focus !== "all" && focus !== "none" ? focus : null;
   const matchList = matches && view === "mueble" ? visibleItems.filter((i) => matches.has(i.id)) : [];
 
@@ -507,9 +584,12 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
       id="vault-dnd"
       sensors={sensors}
       collisionDetection={collision}
-      onDragStart={(e) => setGridDragId(String(e.active.id))}
+      onDragStart={(e) => onGridDragStart(String(e.active.id))}
       onDragEnd={onGridDragEnd}
-      onDragCancel={() => setGridDragId(null)}
+      onDragCancel={() => {
+        setGridDragIds([]);
+        setShelfDragId(null);
+      }}
       accessibility={{
         screenReaderInstructions: { draggable: t.grid.dragInstructions },
       }}
@@ -526,6 +606,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
           onHome={() => {
             setFocus("all");
             setSelectedId(null);
+            setMultiSelectedIds(new Set());
           }}
           userName={userName}
           logout={logout}
@@ -541,10 +622,11 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
               total={total}
               current={focus}
               hits={hits}
-              dragging={gridDragId !== null}
+              dragging={gridDragIds.length > 0}
               onPick={(s) => {
                 setFocus(s);
                 setSelectedId(null);
+                setMultiSelectedIds(new Set());
               }}
               onEdit={(s) => setContainerDialog({ kind: "edit", shelf: s })}
               onCreate={() => setContainerDialog({ kind: "create" })}
@@ -605,21 +687,42 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                 items={gridItems}
                 groups={focus === "all" ? gridGroups : null}
                 shelves={shelves}
-                onFocus={setFocus}
+                onFocus={(s) => {
+                  setFocus(s);
+                  setMultiSelectedIds(new Set());
+                }}
                 density={density}
                 onDensity={saveDensity}
                 total={total}
                 filtering={Boolean(matches)}
                 pendingDelete={pendingDelete}
                 selectedId={selectedId}
-                onOpen={(i) => setSelectedId(i.id === selectedId ? null : i.id)}
+                multiSelectedIds={multiSelectedIds}
+                onMultiSelect={setMultiSelectedIds}
+                onClearSingleSelect={() => setSelectedId(null)}
+                onOpen={(i, e) => {
+                  if (e && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+                    setSelectedId(null);
+                    setMultiSelectedIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(i.id)) next.delete(i.id);
+                      else next.add(i.id);
+                      return next;
+                    });
+                    return;
+                  }
+                  setMultiSelectedIds(new Set());
+                  setSelectedId(i.id === selectedId ? null : i.id);
+                }}
                 onAdd={() => setItemDialog({ kind: "create", shelfId: createShelfId })}
                 onContainer={() => setContainerDialog({ kind: "create" })}
                 onClear={() => (setQ(""), setType("all"), setFocus("all"))}
                 q={q}
                 sort={sort}
                 onSort={setSort}
-                dragging={gridDragItem !== null}
+                dragging={gridDragIds.length > 0 || shelfDragId !== null}
+                draggingItems={gridDragIds.length > 0}
+                draggedIds={new Set(gridDragIds)}
                 title={focus === "all" ? t.rail.wholeHouse : focus === "none" ? t.rail.unplaced : shelves.find((s) => s.id === focus)?.name ?? t.rail.containers}
               />
             )}
@@ -642,8 +745,20 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
 
       <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" }}>
         {gridDragItem && (
-          <div className="w-36 rotate-2 cursor-grabbing">
+          <div className="relative w-36 rotate-2 cursor-grabbing">
             <ItemCardBody item={gridDragItem} lifted />
+            {gridDragIds.length > 1 && (
+              <span className="absolute -top-2 -right-2 grid min-w-6 place-items-center rounded-full bg-marker px-1.5 py-0.5 text-xs font-bold text-on-marker shadow-md tabular-nums">
+                {gridDragIds.length}
+              </span>
+            )}
+          </div>
+        )}
+        {shelfDragItem && (
+          <div className="inline-flex cursor-grabbing items-center gap-2 rounded-lg border-2 border-marker bg-card px-3 py-2 text-marker shadow-xl">
+            <ContainerIcon kind={shelfDragItem.kind} className="size-4" />
+            <span className="tape -rotate-1 px-2.5 py-0.5 text-base">{shelfDragItem.name}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{shelfDragItem.count}</span>
           </div>
         )}
       </DragOverlay>
@@ -861,6 +976,117 @@ function EmptyVault({ onAdd, onContainer }: { onAdd: () => void; onContainer: ()
 
 /* -------------------------------------------------------------------- grilla */
 
+function GridContainerSection({
+  id,
+  name,
+  kind,
+  items,
+  density,
+  pendingDelete,
+  selectedId,
+  multiSelectedIds,
+  draggedIds,
+  onOpen,
+  onFocus,
+  sort,
+  draggingItems,
+}: {
+  id: string | null;
+  name: string;
+  kind: VaultShelf["kind"] | null;
+  items: VaultItem[];
+  density: Density;
+  pendingDelete: Set<string>;
+  selectedId: string | null;
+  multiSelectedIds: Set<string>;
+  draggedIds: Set<string>;
+  onOpen: (i: VaultItem, e?: React.MouseEvent) => void;
+  onFocus: (id: string) => void;
+  sort: SortKey;
+  draggingItems: boolean;
+}) {
+  const { t } = useI18n();
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: GRID_DROP_PREFIX + (id ?? "none"),
+    disabled: !draggingItems,
+  });
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setSortRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: SORT_SHELF_PREFIX + (id ?? "none"),
+    disabled: id === null,
+  });
+
+  const setRef = (el: HTMLElement | null) => {
+    setDropRef(el);
+    setSortRef(el);
+  };
+
+  return (
+    <section
+      ref={setRef}
+      aria-label={name}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn(
+        "rounded-xl border-2 border-transparent p-2 -m-2 transition-colors",
+        draggingItems && "border-dashed border-marker/25",
+        isOver && "border-solid border-marker bg-tape/20",
+        isDragging && "opacity-40",
+      )}
+    >
+      <h3 className="mb-3 flex items-center gap-1.5">
+        {id !== null && (
+          <button
+            type="button"
+            data-no-marquee=""
+            aria-label={t.grid.dragContainerAria(name)}
+            className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-muted-foreground transition-colors hover:bg-card hover:text-marker active:cursor-grabbing"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="size-4" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => onFocus(id ?? "none")}
+          className="inline-flex items-center gap-2 text-left text-marker hover:opacity-80"
+        >
+          <ContainerIcon kind={kind} className="size-4" />
+          <span className="tape -rotate-1 px-2.5 py-0.5 text-base">{name}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{items.length}</span>
+        </button>
+      </h3>
+      {items.length > 0 ? (
+        <ItemList
+          items={items}
+          density={density}
+          pendingDelete={pendingDelete}
+          selectedId={selectedId}
+          multiSelectedIds={multiSelectedIds}
+          draggedIds={draggedIds}
+          onOpen={onOpen}
+          sort={sort}
+        />
+      ) : (
+        <div
+          className={cn(
+            "rounded-lg border-2 border-dashed px-4 py-6 text-center text-sm text-muted-foreground transition-colors",
+            isOver ? "border-marker text-marker" : "border-marker/20",
+          )}
+        >
+          {draggingItems ? t.grid.dropHere : t.grid.nothingHere}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function GridView({
   items,
   groups,
@@ -872,6 +1098,9 @@ function GridView({
   filtering,
   pendingDelete,
   selectedId,
+  multiSelectedIds,
+  onMultiSelect,
+  onClearSingleSelect,
   onOpen,
   onAdd,
   onContainer,
@@ -880,6 +1109,8 @@ function GridView({
   sort,
   onSort,
   dragging,
+  draggingItems,
+  draggedIds,
   title,
 }: {
   items: VaultItem[];
@@ -893,7 +1124,10 @@ function GridView({
   filtering: boolean;
   pendingDelete: Set<string>;
   selectedId: string | null;
-  onOpen: (i: VaultItem) => void;
+  multiSelectedIds: Set<string>;
+  onMultiSelect: (ids: Set<string>) => void;
+  onClearSingleSelect: () => void;
+  onOpen: (i: VaultItem, e?: React.MouseEvent) => void;
   onAdd: () => void;
   onContainer: () => void;
   onClear: () => void;
@@ -901,22 +1135,115 @@ function GridView({
   sort: SortKey;
   onSort: (s: SortKey) => void;
   dragging: boolean;
+  draggingItems: boolean;
+  draggedIds: Set<string>;
   title: string;
 }) {
   const manual = sort === "manual";
   const { t } = useI18n();
+  const gridRef = useRef<HTMLElement>(null);
+  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const multiRef = useRef(multiSelectedIds);
+  useEffect(() => {
+    multiRef.current = multiSelectedIds;
+  }, [multiSelectedIds]);
+
+  useEffect(() => {
+    if (multiSelectedIds.size === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onMultiSelect(new Set());
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [multiSelectedIds.size, onMultiSelect]);
+
+  function onPointerDown(e: React.PointerEvent<HTMLElement>) {
+    if (e.button !== 0 || e.pointerType === "touch" || dragging) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest("button, a, input, select, textarea, [data-grid-item-id], [data-no-marquee]")) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    const base = additive ? new Set(multiRef.current) : new Set<string>();
+    let active = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!active && Math.hypot(dx, dy) > 5) {
+        active = true;
+        onClearSingleSelect();
+      }
+      if (!active) return;
+
+      const left = Math.min(startX, ev.clientX);
+      const top = Math.min(startY, ev.clientY);
+      const right = Math.max(startX, ev.clientX);
+      const bottom = Math.max(startY, ev.clientY);
+      setMarquee({ left, top, width: right - left, height: bottom - top });
+
+      const next = new Set(base);
+      const els = gridRef.current?.querySelectorAll<HTMLElement>("[data-grid-item-id]") ?? [];
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.right >= left && r.left <= right && r.bottom >= top && r.top <= bottom) {
+          const itemId = el.dataset.gridItemId;
+          if (itemId) next.add(itemId);
+        }
+      }
+      onMultiSelect(next);
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setMarquee(null);
+      if (!active && !additive && multiRef.current.size > 0) {
+        onMultiSelect(new Set());
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  const sortableShelfIds = groups ? groups.filter((g) => g.id !== null).map((g) => SORT_SHELF_PREFIX + g.id!) : [];
+
   return (
-    <section aria-label={title} className="px-4 pt-4 pb-40 md:h-full md:overflow-y-auto md:px-6 md:pt-5">
+    <section
+      ref={gridRef}
+      aria-label={title}
+      onPointerDown={onPointerDown}
+      className={cn("px-4 pt-4 pb-40 md:h-full md:overflow-y-auto md:px-6 md:pt-5", marquee && "select-none")}
+    >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-xl font-bold tracking-tight">
-          {title} <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{t.grid.objects(items.length)}</span>
-        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-xl font-bold tracking-tight">
+            {title} <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{t.grid.objects(items.length)}</span>
+          </h2>
+          {multiSelectedIds.size > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-marker px-2.5 py-0.5 text-xs font-semibold text-on-marker tabular-nums">
+              {t.grid.selectedCount(multiSelectedIds.size)}
+              <button
+                type="button"
+                onClick={() => onMultiSelect(new Set())}
+                aria-label={t.grid.clearSelection}
+                className="rounded-full p-0.5 hover:bg-on-marker/20"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <DensitySwitch density={density} onDensity={onDensity} />
           <SortSelect sort={sort} onSort={onSort} />
         </div>
       </div>
-      {items.length === 0 ? (
+      {items.length === 0 && (!groups || groups.length === 0 || total === 0 || filtering) ? (
         total === 0 ? (
           <div className="rounded-lg border-2 border-dashed border-marker/25 px-6 py-16 text-center">
             <p className="text-lg font-bold">{t.grid.emptyTitle}</p>
@@ -940,36 +1267,56 @@ function GridView({
           </div>
         )
       ) : (
-        <ItemGridTooltip disabled={dragging}>
+        <ItemGridTooltip disabled={dragging || marquee !== null}>
           <SortableContext items={items.map((i) => i.id)} strategy={rectSortingStrategy}>
             {groups ? (
-              <div className="grid gap-7">
-                {groups.map((g) => {
-                  const shelf = g.id ? shelves.find((s) => s.id === g.id) : undefined;
-                  const name = shelf?.name ?? t.rail.unplaced;
-                  return (
-                    <section key={g.id ?? "none"} aria-label={name}>
-                      <h3 className="mb-3">
-                        <button
-                          type="button"
-                          onClick={() => onFocus(g.id ?? "none")}
-                          className="inline-flex items-center gap-2 text-left text-marker hover:opacity-80"
-                        >
-                          <ContainerIcon kind={shelf?.kind ?? null} className="size-4" />
-                          <span className="tape -rotate-1 px-2.5 py-0.5 text-base">{name}</span>
-                          <span className="text-xs text-muted-foreground tabular-nums">{g.items.length}</span>
-                        </button>
-                      </h3>
-                      <ItemList items={g.items} density={density} pendingDelete={pendingDelete} selectedId={selectedId} onOpen={onOpen} sort={sort} />
-                    </section>
-                  );
-                })}
-              </div>
+              <SortableContext items={sortableShelfIds} strategy={verticalListSortingStrategy}>
+                <div className="grid gap-7">
+                  {groups.map((g) => {
+                    const shelf = g.id ? shelves.find((s) => s.id === g.id) : undefined;
+                    const name = shelf?.name ?? t.rail.unplaced;
+                    return (
+                      <GridContainerSection
+                        key={g.id ?? "none"}
+                        id={g.id}
+                        name={name}
+                        kind={shelf?.kind ?? null}
+                        items={g.items}
+                        density={density}
+                        pendingDelete={pendingDelete}
+                        selectedId={selectedId}
+                        multiSelectedIds={multiSelectedIds}
+                        draggedIds={draggedIds}
+                        onOpen={onOpen}
+                        onFocus={onFocus}
+                        sort={sort}
+                        draggingItems={draggingItems}
+                      />
+                    );
+                  })}
+                </div>
+              </SortableContext>
             ) : (
-              <ItemList items={items} density={density} pendingDelete={pendingDelete} selectedId={selectedId} onOpen={onOpen} sort={sort} />
+              <ItemList
+                items={items}
+                density={density}
+                pendingDelete={pendingDelete}
+                selectedId={selectedId}
+                multiSelectedIds={multiSelectedIds}
+                draggedIds={draggedIds}
+                onOpen={onOpen}
+                sort={sort}
+              />
             )}
           </SortableContext>
         </ItemGridTooltip>
+      )}
+      {marquee && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-40 rounded-sm border-2 border-marker bg-marker/15"
+          style={marquee}
+        />
       )}
       <p className="mt-6 text-xs text-muted-foreground">
         {manual ? t.grid.hintManual : t.grid.hintSorted(t.sort[sort].toLowerCase(), t.sort.manual)}
@@ -991,6 +1338,8 @@ function ItemList({
   density,
   pendingDelete,
   selectedId,
+  multiSelectedIds,
+  draggedIds,
   onOpen,
   sort,
 }: {
@@ -998,7 +1347,9 @@ function ItemList({
   density: Density;
   pendingDelete: Set<string>;
   selectedId: string | null;
-  onOpen: (i: VaultItem) => void;
+  multiSelectedIds: Set<string>;
+  draggedIds: Set<string>;
+  onOpen: (i: VaultItem, e?: React.MouseEvent) => void;
   sort: SortKey;
 }) {
   const { t } = useI18n();
@@ -1010,7 +1361,8 @@ function ItemList({
           item={item}
           onOpen={onOpen}
           striking={pendingDelete.has(item.id)}
-          selected={selectedId === item.id}
+          selected={selectedId === item.id || multiSelectedIds.has(item.id)}
+          dimmed={draggedIds.has(item.id)}
           sortable={sort === "manual"}
           caption={captionFor(item, sort, t)}
           density={density}

@@ -136,6 +136,12 @@ contrato; uno que lo cambia, lo actualiza.
   (`sameWork`) heredan formato, género y sinopsis del formulario. Los extras son de la ronda del
   buscador (`pickerKey`): "cargar otro" los descarta, y marcar algo de otro tipo empieza de nuevo. Desde la ficha,
   `ItemPanel` agrega una temporada o película que falta copiando sticker, lugar y formato.
+  El lugar de lo nuevo lo decide `placeFrom` en `ItemForm`, de mayor a menor: elegido a mano,
+  hermanos (`placeLikeSiblings`), el estante abierto en la sidebar (`defaultShelfId`:
+  `undefined` = "Toda la casa", `null` = "Sin ubicar") y el estante que se llama como el sticker
+  (`shelfForSticker` en `stickers.ts`: el nombre propio, o el del tipo en los dos idiomas, en
+  singular y plural). Cambiar el sticker recalcula el lugar sólo si salió del sticker o quedó en
+  nada; editar algo que ya existe no lo mueve.
 - **Tapas y CORS**: todas las `<img>` de tapas van con `crossOrigin="anonymous"`. TMDB sólo manda
   `Access-Control-Allow-Origin` cuando el pedido trae `Origin`; si un `<img>` común cachea la
   copia sin el header, la textura del 3D queda bloqueada. `Cover` y `useCover` reintentan una vez
@@ -151,13 +157,23 @@ contrato; uno que lo cambia, lo actualiza.
 
 La página manda **toda** la colección del usuario (`listItems`), pensada para 100 a 500 objetos.
 Búsqueda (`src/lib/search.ts`), filtros y orden (`src/lib/sort.ts`) corren en el cliente: "¿lo
-tengo?" contesta sin esperar la red. La URL refleja el estado con `history.replaceState`, sin
-pedirle nada al server.
+tengo?" contesta sin esperar la red. La URL refleja el estado: `replaceState` para todo, salvo
+que pasar de búsqueda vacía a con texto deja una entrada marcada (`vaultSearch`) con `pushState`
+—Atrás la borra y enfoca el campo— y vaciarla con la cruz o el logo hace `history.back()` para no
+dejar un Atrás que no hace nada.
 
-La búsqueda es **exacta primero** (sin acentos ni mayúsculas) y sólo si no encuentra nada pasa a
-la difusa por trigramas: con la difusa siempre activa, "lost" traía "Los Soprano". La columna
-`items.search_text` con su índice `pg_trgm` quedó de la primera versión, cuando se buscaba en
-SQL; hoy no la usa la app.
+La búsqueda tiene **campos con peso** (`prepareSearch` + `searchPrepared`, una preparación por
+colección): título (`name` + `aliases`) es el nivel 1 —con comodín de números, "se7en"~"seven", y
+difusa por distancia de edición de Damerau-Levenshtein, un error en palabras de 5 a 8 letras y
+dos desde 9, sólo si ningún título coincide tal cual—; personas (`cast`, `director`, `creator`,
+`author`, `artist`) el 3, por prefijo de palabra; el resto de los datos (marca, modelo, género,
+año, formato, temporada, plataforma, editorial, ISBN, inventario) el 4; y la sinopsis el 5, sólo
+palabra entera y sólo cuando no hay ninguna otra coincidencia ("mission" no trae toda sinopsis que
+la dice). Cada `SearchHit` trae `level`: con búsqueda la grilla va en dos bloques ("En el título",
+"En el elenco y otros datos") y el reorden arrastrando se apaga, porque el orden que se ve no es
+el guardado; soltar sobre un estante del riel o de la grilla sigue andando. `matcher` queda para
+la filmografía por persona en TMDB. La columna `items.search_text` con su índice `pg_trgm` quedó
+de la primera versión, cuando se buscaba en SQL; hoy no la usa la app.
 
 ## Orden y arrastre
 
@@ -178,6 +194,15 @@ SQL; hoy no la usa la app.
   contenedor (`gridGroups`, en el orden del riel y "Sin ubicar" al final); `gridItems` es la
   concatenación de los grupos, así los índices del reorden son los de lo que se ve. Soltar una
   tarjeta sobre otra de otro contenedor la mueve a ese contenedor.
+- Los estantes se reordenan arrastrando desde dos lados: la sección de la grilla
+  (`sort-shelf:`) y la fila de la sidebar (`rail-shelf:`, `useSortable` en `Row` de
+  `ContainerRail`, `rectSortingStrategy` para la fila horizontal del celular). Los dos pasan por
+  el mismo `arrayMove` + `reorderShelves`; tras soltar, el click que el navegador dispara igual se
+  ignora con `dragEndAt` para no entrar al estante.
+- Selección múltiple: en la compu, Ctrl/Cmd/Shift+click o el rectángulo; en el celular, el botón
+  "Seleccionar" de la grilla prende el modo `selecting` y tocar suma o saca (`onOpen`), con tilde
+  en la tarjeta (`marked` en `ItemCard`) y barra fija abajo ("Mover a…" → `moveManyTo`, "Todos",
+  "Listo"). Se sale con Listo, Escape, el logo, cambiando de estante o yendo a Mueble.
 - La densidad de la grilla (`covers`, `small`, `list`, `spines`, en `ItemCard.tsx`) es del browser
   (localStorage), como la vista. Los lomos toman ancho y alto de `itemShape` y el color de
   `src/lib/spines.ts`, el mismo módulo que usa el 3D (sin three.js, para no cargarlo en la grilla).

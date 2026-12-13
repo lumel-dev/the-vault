@@ -3,6 +3,7 @@
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Check } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { inventoryLabel } from "@/lib/containers";
 import { subtitle } from "@/lib/item-types";
@@ -68,6 +69,15 @@ function ClosedCorner({ progress, size, className }: { progress: Progress; size:
   );
 }
 
+/** En modo selección, el tilde que marca lo elegido: círculo de marcador con un check. */
+function MarkBadge({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("pointer-events-none absolute z-10 grid place-items-center rounded-full bg-marker text-on-marker shadow", className)}>
+      <Check className="size-[62%]" strokeWidth={3.5} />
+    </span>
+  );
+}
+
 /** En la lista: un pedazo de cinta con "5/5" escrito con fibrón. */
 function ClosedTape({ progress, className }: { progress: Progress; className?: string }) {
   const { t } = useI18n();
@@ -102,6 +112,7 @@ export function ItemCardBody({
   lifted = false,
   striking = false,
   selected = false,
+  marked = false,
   caption,
   small = false,
 }: {
@@ -109,6 +120,8 @@ export function ItemCardBody({
   lifted?: boolean;
   striking?: boolean;
   selected?: boolean;
+  /** En modo selección: el tilde de la esquina. */
+  marked?: boolean;
   caption?: string;
   /** Tapas chicas: el nombre en una línea y sin la línea de datos. */
   small?: boolean;
@@ -142,6 +155,7 @@ export function ItemCardBody({
             className={cn("transition duration-200 ease-out", !lifted && "group-hover/card:-translate-y-1")}
           />
         )}
+        {marked && <MarkBadge className={small ? "top-1 left-1 size-4" : "top-1.5 left-1.5 size-5"} />}
         {striking && <Strike />}
       </div>
       <div className={cn("grid gap-0.5 leading-snug", small ? "mt-1 text-[0.6875rem]" : "mt-2 text-[0.8125rem]", striking && "line-through decoration-marker-red decoration-2")}>
@@ -162,7 +176,7 @@ export function ItemCardBody({
 }
 
 /** Una fila de la lista: tapa chiquita, nombre, datos y número de inventario. */
-function ItemRowBody({ item, striking, selected, caption }: { item: VaultItem; striking: boolean; selected: boolean; caption?: string }) {
+function ItemRowBody({ item, striking, selected, marked, caption }: { item: VaultItem; striking: boolean; selected: boolean; marked?: boolean; caption?: string }) {
   const { t } = useI18n();
   const sticker = useStickers().of(item);
   const progress = useSeries().progressOf(item);
@@ -179,6 +193,7 @@ function ItemRowBody({ item, striking, selected, caption }: { item: VaultItem; s
           </div>
         )}
         {progress?.complete && <ClosedCorner progress={progress} size="thumb" />}
+        {marked && <MarkBadge className="top-0.5 left-0.5 size-3.5" />}
         {striking && <Strike />}
       </div>
       <div className={cn("grid min-w-0 flex-1 text-sm leading-snug", striking && "line-through decoration-marker-red decoration-2")}>
@@ -210,7 +225,7 @@ const HEIGHT_PX_PER_MM = 0.8;
  * Un lomo, como se ve en el estante: el ancho y el alto salen de las medidas reales del objeto
  * (`itemShape`), el color y el título de abajo hacia arriba, igual que en la vista 3D.
  */
-function SpineBody({ item, striking, selected }: { item: VaultItem; striking: boolean; selected: boolean }) {
+function SpineBody({ item, striking, selected, marked }: { item: VaultItem; striking: boolean; selected: boolean; marked?: boolean }) {
   const { shape, dims } = itemShape(item);
   const sticker = useStickers().of(item);
   const progress = useSeries().progressOf(item);
@@ -229,6 +244,7 @@ function SpineBody({ item, striking, selected }: { item: VaultItem; striking: bo
       )}
       style={{ width, height, background: bg, color: ink } as CSSProperties}
     >
+      {marked && <MarkBadge className="top-0.5 left-0.5 size-3.5" />}
       {!parcel && <Sticker color={sticker.color} className="size-2.5 shrink-0" />}
       {progress?.complete && (
         // La cinta que cierra la caja, cruzando el lomo de lado a lado.
@@ -336,6 +352,7 @@ export function ItemCard({
   onOpen,
   striking,
   selected,
+  marked = false,
   dimmed = false,
   sortable = true,
   caption,
@@ -345,6 +362,8 @@ export function ItemCard({
   onOpen: (item: VaultItem, e?: React.MouseEvent) => void;
   striking: boolean;
   selected: boolean;
+  /** En modo selección: el tilde de la esquina. */
+  marked?: boolean;
   dimmed?: boolean;
   sortable?: boolean;
   caption?: string;
@@ -353,11 +372,11 @@ export function ItemCard({
   return (
     <SortableShell item={item} onOpen={onOpen} sortable={sortable} dimmed={dimmed} className={density === "spines" ? "group/spine" : undefined}>
       {density === "list" ? (
-        <ItemRowBody item={item} striking={striking} selected={selected} caption={caption} />
+        <ItemRowBody item={item} striking={striking} selected={selected} marked={marked} caption={caption} />
       ) : density === "spines" ? (
-        <SpineBody item={item} striking={striking} selected={selected} />
+        <SpineBody item={item} striking={striking} selected={selected} marked={marked} />
       ) : (
-        <ItemCardBody item={item} striking={striking} selected={selected} caption={caption} small={density === "small"} />
+        <ItemCardBody item={item} striking={striking} selected={selected} marked={marked} caption={caption} small={density === "small"} />
       )}
     </SortableShell>
   );

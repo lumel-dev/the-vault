@@ -1,6 +1,8 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
+import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { Layers, PanelLeftClose, PanelLeftOpen, Pencil, Plus } from "lucide-react";
 import type { VaultShelf } from "@/lib/queries";
 import { useI18n } from "@/lib/i18n/client";
@@ -10,6 +12,8 @@ import { Sticker } from "./Sticker";
 import { useStickers, type StickerWithCount } from "./StickersContext";
 
 export const DROP_PREFIX = "shelf:";
+/** Los estantes de la sidebar también se arrastran para reordenarlos (VaultApp los reordena). */
+export const RAIL_SHELF_PREFIX = "rail-shelf:";
 
 interface Props {
   shelves: VaultShelf[];
@@ -44,6 +48,7 @@ function Row({
   onPick,
   onEdit,
   collapsed,
+  sortableId,
 }: {
   collapsed: boolean;
   id: string;
@@ -56,14 +61,33 @@ function Row({
   hits?: number;
   onPick: () => void;
   onEdit?: () => void;
+  /** Con id, la fila se puede arrastrar para reordenar los estantes (sólo los estantes). */
+  sortableId?: string;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: DROP_PREFIX + id, disabled: !droppable });
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setSortRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: sortableId ?? `row:${id}`, disabled: !sortableId });
+  const setRef = (el: HTMLElement | null) => {
+    setNodeRef(el);
+    setSortRef(el);
+  };
   const { t } = useI18n();
   return (
-    <li ref={setNodeRef} className="group/row relative shrink-0">
+    <li
+      ref={setRef}
+      style={transform ? { transform: CSS.Translate.toString(transform), transition } : undefined}
+      className={cn("group/row relative shrink-0", isDragging && "z-10 opacity-40")}
+    >
       <button
         type="button"
         onClick={onPick}
+        {...(sortableId ? { ...attributes, ...listeners } : {})}
         aria-current={active ? "true" : undefined}
         title={collapsed ? (hits ? `${label} · ${t.rail.hits(hits)}` : label) : undefined}
         className={cn(
@@ -160,22 +184,27 @@ export function ContainerRail({
             onPick={() => onPick("all")}
             collapsed={collapsed}
           />
-          {shelves.map((s) => (
-            <Row
-              key={s.id}
-              id={s.id}
-              active={current === s.id}
-              droppable
-              dragging={dragging}
-              icon={<ContainerIcon kind={s.kind} />}
-              label={s.name}
-              count={s.count}
-              hits={hits?.get(s.id)}
-              onPick={() => onPick(s.id)}
-              onEdit={() => onEdit(s)}
-              collapsed={collapsed}
-            />
-          ))}
+          {/* Los estantes se reordenan arrastrando la fila (en el celular, la fila se desliza:
+              `rectSortingStrategy` ordena por donde quedó cada una). */}
+          <SortableContext items={shelves.map((s) => RAIL_SHELF_PREFIX + s.id)} strategy={rectSortingStrategy}>
+            {shelves.map((s) => (
+              <Row
+                key={s.id}
+                id={s.id}
+                active={current === s.id}
+                droppable
+                dragging={dragging}
+                icon={<ContainerIcon kind={s.kind} />}
+                label={s.name}
+                count={s.count}
+                hits={hits?.get(s.id)}
+                onPick={() => onPick(s.id)}
+                onEdit={() => onEdit(s)}
+                sortableId={RAIL_SHELF_PREFIX + s.id}
+                collapsed={collapsed}
+              />
+            ))}
+          </SortableContext>
           {/* Vacío no se muestra, salvo mientras se arrastra (es donde se suelta para desubicar algo). */}
           {(unshelved > 0 || dragging || current === "none") && (
             <Row

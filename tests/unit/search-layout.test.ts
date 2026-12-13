@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildLayout, CORNER, dropTarget, flowShelves, frontNormal, itemShape, toLocal, toWorld } from "@/lib/scene-layout";
-import { matcher, search, wordSimilarity, type Searchable } from "@/lib/search";
+import { matcher, search, searchPrepared, prepareSearch, type Searchable } from "@/lib/search";
 import { messages } from "@/lib/i18n";
 import { whereabouts, whereLabel } from "@/lib/where";
 
@@ -27,9 +27,11 @@ describe("búsqueda en el browser", () => {
     assert.deepEqual(buscar("ACCION"), ["Acción mutante"]);
   });
 
-  it("tolera un error de tipeo como pg_trgm", () => {
-    assert.ok(wordSimilarity("matirx", "matrix") > 0.42);
+  it("tolera un error de tipeo en el título (distancia de edición)", () => {
     assert.deepEqual(buscar("matirx"), ["Matrix"]);
+    // La difusa es sólo para el título: el apellido del director no la usa (prefijo exacto sí).
+    assert.deepEqual(buscar("wachowski"), ["Matrix"]);
+    assert.deepEqual(buscar("wachowsky"), []);
   });
 
   it("no confunde palabras parecidas pero distintas", () => {
@@ -60,6 +62,43 @@ describe("búsqueda en el browser", () => {
 
   it("sin búsqueda no hay buscador", () => {
     assert.equal(matcher("   "), null);
+  });
+
+  it("la sinopsis es el último recurso: sólo palabra entera y sólo si nada más coincide", () => {
+    const pelis: Searchable[] = [
+      { name: "Mission: Impossible", attributes: {}, description: "Un agente acepta una misión imposible." },
+      { name: "The 40-Year-Old Virgin", attributes: {}, description: "Two twenty-something men make it their mission to score." },
+      { name: "La vida es bella", attributes: {}, description: "Un padre hace de la búsqueda de su hijo su razón de ser." },
+    ];
+    // "Mission" está en el título de una: la sinopsis de las otras no suma ruido.
+    assert.deepEqual(search(pelis, "mission")!.map((i) => i.name), ["Mission: Impossible"]);
+    // Nadie lo tiene en el título, pero una sinopsis dice la palabra entera: entra, y última.
+    assert.deepEqual(search(pelis, "razon")!.map((i) => i.name), ["La vida es bella"]);
+    // "ana" no trae nada porque "mañana" no es la palabra "ana".
+    const manana: Searchable[] = [{ name: "A", attributes: {}, description: "Todo pasará mañana." }];
+    assert.deepEqual(search(manana, "ana"), []);
+  });
+
+  it("los títulos van primero y cada objeto trae su nivel", () => {
+    const coleccion: Searchable[] = [
+      { name: "Pippo la voz", attributes: { cast: "Alguien Seven" }, description: "" },
+      { name: "Otra", attributes: { director: "Seven Smith" }, description: "" },
+      { name: "Seven", attributes: {}, description: "" },
+      { name: "Se7en", attributes: {}, description: "" },
+      { name: "Sinopsis", attributes: {}, description: "Seven es una palabra." },
+    ];
+    const hits = searchPrepared(coleccion.map(prepareSearch), "seven")!;
+    // Nivel 1 los dos títulos ("Se7en" por el comodín del 7); nivel 3 los dos del elenco, en el
+    // orden de la colección. La sinopsis no entra: sólo corre cuando no hay otra coincidencia.
+    assert.deepEqual(
+      hits.map((h) => [h.item.name, h.level]),
+      [
+        ["Seven", 1],
+        ["Se7en", 1],
+        ["Pippo la voz", 3],
+        ["Otra", 3],
+      ],
+    );
   });
 });
 

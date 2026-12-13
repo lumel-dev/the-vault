@@ -6,7 +6,10 @@ import type { VaultItem, VaultShelf } from "@/lib/queries";
 import { useI18n } from "@/lib/i18n/client";
 import { ItemForm } from "./ItemForm";
 
-export type ItemDialogMode = { kind: "edit"; item: VaultItem } | { kind: "create"; stickerId?: string; shelfId: string | null };
+export type ItemDialogMode =
+  | { kind: "edit"; item: VaultItem }
+  /** `shelfId` indefinido = "Toda la casa" (el lugar lo decide el sticker); `null` = "Sin ubicar". */
+  | { kind: "create"; stickerId?: string; shelfId?: string | null };
 
 interface Props {
   mode: ItemDialogMode | null;

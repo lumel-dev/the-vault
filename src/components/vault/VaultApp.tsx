@@ -16,9 +16,9 @@ import {
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useDroppable } from "@dnd-kit/core";
-import { CloudOff, CloudUpload, GripVertical, Moon, Plus, Search, Sun, X } from "lucide-react";
+import { CloudOff, CloudUpload, GripVertical, ListChecks, Moon, Plus, Search, Sun, X } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -27,7 +27,7 @@ import { applyOp } from "@/lib/offline/apply";
 import { LAST, type Op } from "@/lib/offline/ops";
 import { stickerFor } from "@/lib/stickers";
 import type { VaultItem, VaultShelf } from "@/lib/queries";
-import { search } from "@/lib/search";
+import { prepareSearch, searchPrepared } from "@/lib/search";
 import { isSortKey, SORT_KEYS, sortItems, type SortKey } from "@/lib/sort";
 import { completeTranslations } from "@/lib/actions/items";
 import { completeCredits } from "@/lib/actions/credits";
@@ -43,7 +43,7 @@ import { currentTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme"
 import { cn } from "@/lib/utils";
 import { shelfSpots, whereabouts, whereLabel } from "@/lib/where";
 import { ContainerDialog, type ContainerDialogMode } from "./ContainerDialog";
-import { ContainerRail, DROP_PREFIX } from "./ContainerRail";
+import { ContainerRail, DROP_PREFIX, RAIL_SHELF_PREFIX } from "./ContainerRail";
 import { ContainerIcon } from "./ContainerIcon";
 import { DENSITIES, isDensity, ItemCard, ItemCardBody, ItemGridTooltip, type Density } from "./ItemCard";
 import { ItemDialog, type ItemDialogMode } from "./ItemDialog";
@@ -68,6 +68,14 @@ export interface Filters {
   shelf: string;
   view: View | null;
   sort: string;
+}
+
+/** Un bloque de la grilla con búsqueda: "En el título" o "En el elenco y otros datos". */
+interface GridBlock {
+  label: string;
+  /** Por contenedor (sólo en "Toda la casa"); `null` = la lista va directa. */
+  groups: { id: string | null; items: VaultItem[] }[] | null;
+  items: VaultItem[];
 }
 
 interface Props {
@@ -180,12 +188,23 @@ const collision: CollisionDetection = (args) => {
       droppableContainers: args.droppableContainers.filter((c) => String(c.id).startsWith(SORT_SHELF_PREFIX)),
     });
   }
+  if (activeId.startsWith(RAIL_SHELF_PREFIX)) {
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((c) => String(c.id).startsWith(RAIL_SHELF_PREFIX)),
+    });
+  }
   const railHit = pointerWithin(args).find((c) => String(c.id).startsWith(DROP_PREFIX));
   if (railHit) return [railHit];
 
   const itemContainers = args.droppableContainers.filter((c) => {
     const id = String(c.id);
-    return !id.startsWith(DROP_PREFIX) && !id.startsWith(GRID_DROP_PREFIX) && !id.startsWith(SORT_SHELF_PREFIX);
+    return (
+      !id.startsWith(DROP_PREFIX) &&
+      !id.startsWith(GRID_DROP_PREFIX) &&
+      !id.startsWith(SORT_SHELF_PREFIX) &&
+      !id.startsWith(RAIL_SHELF_PREFIX)
+    );
   });
   const itemPointerHits = pointerWithin({ ...args, droppableContainers: itemContainers });
   if (itemPointerHits.length > 0) {
@@ -310,8 +329,19 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   const [pendingDelete, setPendingDelete] = useState<Set<string>>(new Set());
   const [gridDragIds, setGridDragIds] = useState<string[]>([]);
   const [shelfDragId, setShelfDragId] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
   const timers = useRef(new Map<string, number>());
   const shellRef = useRef<HTMLDivElement>(null);
+  // Buscar deja una entrada en el historial: Atrás la borra (y en la PWA no cierra la app).
+  // `searchEntry` marca que la entrada de arriba es una búsqueda nuestra; `skipPop` salta el
+  // popstate del history.back() que hacemos al limpiar; `urlNonce` reescribe la URL después.
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchEntry = useRef(false);
+  const skipPop = useRef(false);
+  const lastQuery = useRef("");
+  const [urlNonce, setUrlNonce] = useState(0);
+  // Recién soltado un estante arrastrado desde la sidebar, el click que sigue no entra al estante.
+  const dragEndAt = useRef(0);
 
   // La ficha abierta se cierra con un click afuera, no sólo con la cruz. No la cierran los clicks
   // que eligen otro objeto (tarjetas, coincidencias, el 3D, que tiene su `onPointerMissed`) ni los
@@ -359,8 +389,46 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
     if (urlView) params.set("vista", urlView);
     if (sort !== DEFAULT_SORT) params.set("orden", sort);
     const qs = params.toString();
-    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
-  }, [q, type, focus, urlView, sort]);
+    const url = qs ? `?${qs}` : window.location.pathname;
+    const hadSearch = lastQuery.current.trim() !== "";
+    const hasSearch = q.trim() !== "";
+    lastQuery.current = q;
+    if (hasSearch && !hadSearch && !searchEntry.current) {
+      // De búsqueda vacía a con texto: una entrada marcada. Lo que se sigue tipeando la reescribe.
+      window.history.pushState({ ...(window.history.state ?? {}), vaultSearch: true }, "", url);
+      searchEntry.current = true;
+      return;
+    }
+    const state = { ...(window.history.state ?? {}) } as Record<string, unknown>;
+    if (hasSearch) state.vaultSearch = true;
+    else delete state.vaultSearch;
+    window.history.replaceState(state, "", url);
+    // `urlNonce` reescribe después de un history.back() cuyo popstate saltamos con skipPop.
+  }, [q, type, focus, urlView, sort, urlNonce]);
+
+  // Atrás/Adelante: volver a una entrada de búsqueda la restaura; salir de ella borra la búsqueda
+  // y deja el cursor listo para escribir otra.
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      if (skipPop.current) {
+        skipPop.current = false;
+        setUrlNonce((n) => n + 1);
+        return;
+      }
+      const st = e.state as { vaultSearch?: boolean } | null;
+      searchEntry.current = Boolean(st?.vaultSearch);
+      if (st?.vaultSearch) {
+        setQ(new URLSearchParams(window.location.search).get("q")?.slice(0, 200) ?? "");
+        return;
+      }
+      if (q.trim()) {
+        setQ("");
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [q]);
 
   useEffect(() => {
     const pending = timers.current;
@@ -371,13 +439,40 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   // datos tal cual para mover y guardar. Lo que se está por borrar sigue a la vista, tachado.
   const visibleItems = useMemo(() => items.map((i) => localize(i, locale)), [items, locale]);
 
+  /** Escribir en el buscador: al vaciar una búsqueda que dejó entrada en el historial, Atrás la deshace. */
+  function setQuery(value: string) {
+    if (!value.trim() && q.trim() && searchEntry.current) {
+      skipPop.current = true;
+      searchEntry.current = false;
+      window.history.back();
+    }
+    setQ(value);
+  }
+
+  /** El logo: "Toda la casa", sin búsqueda ni filtros, como recién llegada. */
+  function resetAll() {
+    setQuery("");
+    setType("all");
+    setFocus("all");
+    setSort(DEFAULT_SORT);
+    setUrlView(null);
+    setSelectedId(null);
+    setMultiSelectedIds(new Set());
+    setSelecting(false);
+  }
+
   /** Lo que coincide con la búsqueda y el filtro de tipo; `null` cuando no hay ninguno. */
-  const matches = useMemo(() => {
-    const ofType = type === "all" ? visibleItems : visibleItems.filter((i) => stickerFor(i, stickers).id === type);
-    const found = search(ofType, q);
-    if (!found && type === "all") return null;
-    return new Set((found ?? ofType).map((i) => i.id));
-  }, [q, type, visibleItems, stickers]);
+  const preparedItems = useMemo(() => visibleItems.map((i) => prepareSearch(i)), [visibleItems]);
+  const searchHits = useMemo(() => {
+    const ofType = type === "all" ? preparedItems : preparedItems.filter((p) => stickerFor(p.item, stickers).id === type);
+    const hits = searchPrepared(ofType, q);
+    if (hits) return hits;
+    if (type === "all") return null;
+    return ofType.map((p, index) => ({ item: p.item, level: 0, index }));
+  }, [q, type, preparedItems, stickers]);
+  const matches = useMemo(() => (searchHits ? new Set(searchHits.map((h) => h.item.id)) : null), [searchHits]);
+  /** El nivel de cada coincidencia (1 título … 5 sinopsis): ordena los bloques de la grilla. */
+  const matchLevel = useMemo(() => new Map((searchHits ?? []).map((h) => [h.item.id, h.level])), [searchHits]);
 
   const hits = useMemo(() => {
     if (!matches) return null;
@@ -388,32 +483,59 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
 
   /**
    * En "Toda la casa" la grilla va por contenedor, en el orden del riel y "Sin ubicar" al final, y
-   * cada uno con el orden elegido. `gridItems` es la concatenación: el orden en que se ven.
+   * cada uno con el orden elegido. Con búsqueda va en dos bloques —"En el título" y "En el elenco y
+   * otros datos"—, cada uno agrupado por contenedor; con un estante elegido, los dos bloques sin
+   * subgrupos. `gridItems` es la concatenación: el orden en que se ven.
    */
-  const gridGroups = useMemo(() => {
-    const shown = sortItems(
-      visibleItems.filter(
-        (i) => (!matches || matches.has(i.id)) && (focus === "all" || (focus === "none" ? i.shelfId === null : i.shelfId === focus)),
-      ),
-      sort,
-      stickerRank,
-      sagas,
+  const { gridGroups, gridBlocks, gridItems } = useMemo(() => {
+    const shown = visibleItems.filter(
+      (i) => (!matches || matches.has(i.id)) && (focus === "all" || (focus === "none" ? i.shelfId === null : i.shelfId === focus)),
     );
-    if (focus !== "all") return [{ id: focus === "none" ? null : focus, items: shown }];
-    const known = new Set(shelves.map((s) => s.id));
-    const order: (string | null)[] = [...shelves.map((s) => s.id), null];
-    const draggingItems = gridDragIds.length > 0;
-    return order
-      .map((id) => ({ id, items: shown.filter((i) => (id === null ? !i.shelfId || !known.has(i.shelfId) : i.shelfId === id)) }))
-      .filter((g) => (g.id === null ? g.items.length > 0 || draggingItems : !matches || g.items.length > 0));
-  }, [visibleItems, matches, focus, sort, shelves, stickerRank, sagas, gridDragIds.length]);
-  const gridItems = useMemo(() => gridGroups.flatMap((g) => g.items), [gridGroups]);
+    const group = (list: VaultItem[]) => {
+      const sorted = sortItems(list, sort, stickerRank, sagas);
+      if (focus !== "all") return [{ id: focus === "none" ? null : focus, items: sorted }];
+      const known = new Set(shelves.map((s) => s.id));
+      const order: (string | null)[] = [...shelves.map((s) => s.id), null];
+      const draggingItems = gridDragIds.length > 0;
+      return order
+        .map((id) => ({ id, items: sorted.filter((i) => (id === null ? !i.shelfId || !known.has(i.shelfId) : i.shelfId === id)) }))
+        .filter((g) => (g.id === null ? g.items.length > 0 || draggingItems : !matches || g.items.length > 0));
+    };
+    if (!q.trim()) {
+      const groups = group(shown);
+      return { gridGroups: groups, gridBlocks: null, gridItems: groups.flatMap((g) => g.items) };
+    }
+    const levelOf = (i: VaultItem) => matchLevel.get(i.id) ?? 0;
+    const block = (label: string, keep: (level: number) => boolean): GridBlock | null => {
+      const items = sortItems(
+        shown.filter((i) => keep(levelOf(i))),
+        sort,
+        stickerRank,
+        sagas,
+      );
+      if (!items.length) return null;
+      if (focus === "all") {
+        const groups = group(items).filter((g) => g.items.length > 0);
+        return groups.length ? { label, groups, items: [] } : null;
+      }
+      return { label, groups: null, items };
+    };
+    const blocks = [block(t.search.inTitle, (l) => l <= 2), block(t.search.inData, (l) => l > 2)].filter(
+      (b): b is GridBlock => b !== null,
+    );
+    return {
+      gridGroups: [],
+      gridBlocks: blocks.length ? blocks : null,
+      gridItems: blocks.flatMap((b) => (b.groups ? b.groups.flatMap((g) => g.items) : b.items)),
+    };
+  }, [visibleItems, matches, matchLevel, focus, q, sort, stickerRank, sagas, shelves, gridDragIds.length, t]);
 
   const selected = selectedId ? visibleItems.find((i) => i.id === selectedId) ?? null : null;
   const total = items.length;
 
   function pickView(next: View) {
     setUrlView(null);
+    setSelecting(false);
     saveView(next);
   }
 
@@ -448,6 +570,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
     }
     if (moved === 0) return;
     setMultiSelectedIds(new Set());
+    setSelecting(false);
     const place = shelves.find((s) => s.id === shelfId)?.name ?? t.where.unplaced;
     if (moved === 1) {
       const only = toMove[0];
@@ -507,8 +630,13 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   );
 
   function onGridDragStart(activeId: string) {
-    if (activeId.startsWith(SORT_SHELF_PREFIX)) {
-      setShelfDragId(activeId.slice(SORT_SHELF_PREFIX.length));
+    const shelfPrefix = activeId.startsWith(SORT_SHELF_PREFIX)
+      ? SORT_SHELF_PREFIX
+      : activeId.startsWith(RAIL_SHELF_PREFIX)
+        ? RAIL_SHELF_PREFIX
+        : null;
+    if (shelfPrefix) {
+      setShelfDragId(activeId.slice(shelfPrefix.length));
       return;
     }
     if (multiSelectedIds.has(activeId) && multiSelectedIds.size > 1) {
@@ -521,14 +649,20 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
   }
 
   function onGridDragEnd({ active, over }: DragEndEvent) {
+    dragEndAt.current = Date.now();
     const activeId = String(active.id);
-    if (activeId.startsWith(SORT_SHELF_PREFIX)) {
+    const shelfPrefix = activeId.startsWith(SORT_SHELF_PREFIX)
+      ? SORT_SHELF_PREFIX
+      : activeId.startsWith(RAIL_SHELF_PREFIX)
+        ? RAIL_SHELF_PREFIX
+        : null;
+    if (shelfPrefix) {
       setShelfDragId(null);
       if (!over) return;
       const overId = String(over.id);
-      if (!overId.startsWith(SORT_SHELF_PREFIX)) return;
-      const fromId = activeId.slice(SORT_SHELF_PREFIX.length);
-      const toId = overId.slice(SORT_SHELF_PREFIX.length);
+      if (!overId.startsWith(shelfPrefix)) return;
+      const fromId = activeId.slice(shelfPrefix.length);
+      const toId = overId.slice(shelfPrefix.length);
       if (fromId === toId) return;
       const from = shelves.findIndex((s) => s.id === fromId);
       const to = shelves.findIndex((s) => s.id === toId);
@@ -573,8 +707,23 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
 
   const gridDragItem = gridDragIds.length > 0 ? items.find((i) => i.id === gridDragIds[0]) ?? null : null;
   const shelfDragItem = shelfDragId ? shelves.find((s) => s.id === shelfDragId) ?? null : null;
-  const createShelfId = focus !== "all" && focus !== "none" ? focus : null;
-  const matchList = matches && view === "mueble" ? visibleItems.filter((i) => matches.has(i.id)) : [];
+  // El estante elegido en la sidebar manda; "Toda la casa" no elige (manda el nombre del sticker) y
+  // "Sin ubicar" es una elección explícita que también gana.
+  const createShelfId = focus === "all" ? undefined : focus === "none" ? null : focus;
+  // Las coincidencias del 3D, en el mismo orden que la grilla: dos bloques cuando hay búsqueda.
+  const matchBlocks = useMemo<VaultItem[][] | null>(() => {
+    if (!matches || view !== "mueble") return null;
+    if (!q.trim() || !searchHits) return [visibleItems.filter((i) => matches.has(i.id))];
+    const byLevel = (keep: (level: number) => boolean) =>
+      sortItems(
+        searchHits.filter((h) => keep(h.level)).map((h) => h.item),
+        sort,
+        stickerRank,
+        sagas,
+      );
+    return [byLevel((l) => l <= 2), byLevel((l) => l > 2)].filter((b) => b.length > 0);
+  }, [matches, view, q, searchHits, visibleItems, sort, stickerRank, sagas]);
+  const matchList = matchBlocks?.flat() ?? [];
 
   return (
     <VaultStoreProvider store={store}>
@@ -587,6 +736,7 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
       onDragStart={(e) => onGridDragStart(String(e.active.id))}
       onDragEnd={onGridDragEnd}
       onDragCancel={() => {
+        dragEndAt.current = Date.now();
         setGridDragIds([]);
         setShelfDragId(null);
       }}
@@ -599,15 +749,12 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
         <TopBar
           q={q}
           narrow={narrow}
-          onQuery={setQ}
+          onQuery={setQuery}
+          inputRef={searchRef}
           view={view}
           onView={pickView}
           onAdd={() => setItemDialog({ kind: "create", stickerId: type !== "all" ? type : undefined, shelfId: createShelfId })}
-          onHome={() => {
-            setFocus("all");
-            setSelectedId(null);
-            setMultiSelectedIds(new Set());
-          }}
+          onHome={resetAll}
           userName={userName}
           logout={logout}
           matchCount={matches && q.trim() ? matches.size : null}
@@ -624,9 +771,12 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
               hits={hits}
               dragging={gridDragIds.length > 0}
               onPick={(s) => {
+                // Recién soltado un estante arrastrado, el click que sigue no entra al estante.
+                if (Date.now() - dragEndAt.current < 250) return;
                 setFocus(s);
                 setSelectedId(null);
                 setMultiSelectedIds(new Set());
+                setSelecting(false);
               }}
               onEdit={(s) => setContainerDialog({ kind: "edit", shelf: s })}
               onCreate={() => setContainerDialog({ kind: "create" })}
@@ -667,10 +817,10 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                   theme={theme}
                 />
                 {matchList.length > 0 && !selected && (
-                  <MatchStrip items={matchList} all={visibleItems} shelves={shelves} selectedId={selectedId} onPick={setSelectedId} />
+                  <MatchStrip blocks={matchBlocks ?? [matchList]} all={visibleItems} shelves={shelves} selectedId={selectedId} onPick={setSelectedId} />
                 )}
-                {matches && matchList.length === 0 && <NoMatch q={q} onClear={() => (setQ(""), setType("all"))} />}
-                {total === 0 && <EmptyVault onAdd={() => setItemDialog({ kind: "create", shelfId: null })} onContainer={() => setContainerDialog({ kind: "create" })} />}
+                {matches && matchList.length === 0 && <NoMatch q={q} onClear={() => (setQuery(""), setType("all"))} />}
+                {total === 0 && <EmptyVault onAdd={() => setItemDialog({ kind: "create" })} onContainer={() => setContainerDialog({ kind: "create" })} />}
                 <ArrangeControl
                   className="absolute right-3 bottom-3 hidden rounded-lg bg-card/95 p-2 shadow-[0_10px_30px_-12px_rgb(28_27_25/55%)] md:flex"
                   sort={sort}
@@ -685,11 +835,23 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
             ) : (
               <GridView
                 items={gridItems}
-                groups={focus === "all" ? gridGroups : null}
+                groups={gridBlocks ? null : focus === "all" ? gridGroups : null}
+                blocks={gridBlocks}
+                selecting={selecting}
+                onSelectMode={() => {
+                  setSelecting(true);
+                  setSelectedId(null);
+                }}
+                onDoneSelecting={() => {
+                  setSelecting(false);
+                  setMultiSelectedIds(new Set());
+                }}
+                onMoveSelected={(shelfId) => moveManyTo([...multiSelectedIds], shelfId)}
                 shelves={shelves}
                 onFocus={(s) => {
                   setFocus(s);
                   setMultiSelectedIds(new Set());
+                  setSelecting(false);
                 }}
                 density={density}
                 onDensity={saveDensity}
@@ -701,6 +863,16 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                 onMultiSelect={setMultiSelectedIds}
                 onClearSingleSelect={() => setSelectedId(null)}
                 onOpen={(i, e) => {
+                  if (selecting) {
+                    setSelectedId(null);
+                    setMultiSelectedIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(i.id)) next.delete(i.id);
+                      else next.add(i.id);
+                      return next;
+                    });
+                    return;
+                  }
                   if (e && (e.ctrlKey || e.metaKey || e.shiftKey)) {
                     setSelectedId(null);
                     setMultiSelectedIds((prev) => {
@@ -714,9 +886,13 @@ export function VaultApp({ userId, renderedAt, items: serverItems, stickers: ser
                   setMultiSelectedIds(new Set());
                   setSelectedId(i.id === selectedId ? null : i.id);
                 }}
-                onAdd={() => setItemDialog({ kind: "create", shelfId: createShelfId })}
+                onAdd={() => setItemDialog({ kind: "create", stickerId: type !== "all" ? type : undefined, shelfId: createShelfId })}
                 onContainer={() => setContainerDialog({ kind: "create" })}
-                onClear={() => (setQ(""), setType("all"), setFocus("all"))}
+                onClear={() => {
+                  setQuery("");
+                  setType("all");
+                  setFocus("all");
+                }}
                 q={q}
                 sort={sort}
                 onSort={setSort}
@@ -791,6 +967,7 @@ function TopBar({
   q,
   narrow,
   onQuery,
+  inputRef,
   view,
   onView,
   onAdd,
@@ -804,10 +981,11 @@ function TopBar({
   q: string;
   narrow: boolean;
   onQuery: (q: string) => void;
+  inputRef?: React.Ref<HTMLInputElement>;
   view: View;
   onView: (v: View) => void;
   onAdd: () => void;
-  /** El logo lleva a "Toda la casa" (deja la búsqueda y el sticker elegidos). */
+  /** El logo vuelve a "Toda la casa" y limpia todo: búsqueda, sticker, estante, orden y selección. */
   onHome: () => void;
   userName: string;
   logout: React.ReactNode;
@@ -829,6 +1007,7 @@ function TopBar({
           <span className="sr-only">{t.top.searchLabel}</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-[1.125rem] -translate-y-1/2 text-marker/70" />
           <input
+            ref={inputRef}
             type="search"
             spellCheck={false}
             autoComplete="off"
@@ -913,30 +1092,35 @@ function LogoTape() {
 
 /* ------------------------------------------------------------- vista 3D: extras */
 
-/** Las coincidencias en texto, al instante, aunque el 3D todavía se esté armando. */
-function MatchStrip({ items, all, shelves, selectedId, onPick }: { items: VaultItem[]; all: VaultItem[]; shelves: VaultShelf[]; selectedId: string | null; onPick: (id: string) => void }) {
+/** Las coincidencias en texto, al instante, aunque el 3D todavía se esté armando. Con búsqueda, dos bloques separados por una línea. */
+function MatchStrip({ blocks, all, shelves, selectedId, onPick }: { blocks: VaultItem[][]; all: VaultItem[]; shelves: VaultShelf[]; selectedId: string | null; onPick: (id: string) => void }) {
   const { t } = useI18n();
   const { of } = useStickers();
   return (
     <div data-keeps-selection="" className="absolute top-3 left-3 z-10 max-h-[30%] md:max-h-[45%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-lg bg-card/95 p-1.5 shadow-[0_10px_30px_-12px_rgb(28_27_25/55%)] backdrop-blur-sm">
       <ul>
-        {items.slice(0, 30).map((i) => (
-          <li key={i.id}>
-            <button
-              type="button"
-              onClick={() => onPick(i.id)}
-              className={cn("flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted", selectedId === i.id && "bg-tape on-tape")}
-            >
-              <Sticker color={of(i).color} className="size-2.5" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">
-                  {i.name}
-                  {i.type === "series" && i.attributes.season ? ` · ${t.seasonShort(i.attributes.season)}` : ""}
-                </span>
-                <span className="block truncate text-xs text-muted-foreground">{whereLabel(whereabouts(i, all, shelves, t))}</span>
-              </span>
-            </button>
-          </li>
+        {blocks.map((block, bi) => (
+          <Fragment key={bi}>
+            {bi > 0 && <li aria-hidden className="mx-2 my-1 border-t border-border" />}
+            {block.slice(0, 30).map((i) => (
+              <li key={i.id}>
+                <button
+                  type="button"
+                  onClick={() => onPick(i.id)}
+                  className={cn("flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted", selectedId === i.id && "bg-tape on-tape")}
+                >
+                  <Sticker color={of(i).color} className="size-2.5" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">
+                      {i.name}
+                      {i.type === "series" && i.attributes.season ? ` · ${t.seasonShort(i.attributes.season)}` : ""}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">{whereLabel(whereabouts(i, all, shelves, t))}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </Fragment>
         ))}
       </ul>
     </div>
@@ -990,6 +1174,8 @@ function GridContainerSection({
   onFocus,
   sort,
   draggingItems,
+  searching,
+  selecting,
 }: {
   id: string | null;
   name: string;
@@ -1004,6 +1190,8 @@ function GridContainerSection({
   onFocus: (id: string) => void;
   sort: SortKey;
   draggingItems: boolean;
+  searching: boolean;
+  selecting: boolean;
 }) {
   const { t } = useI18n();
   const { setNodeRef: setDropRef, isOver } = useDroppable({
@@ -1019,7 +1207,8 @@ function GridContainerSection({
     isDragging,
   } = useSortable({
     id: SORT_SHELF_PREFIX + (id ?? "none"),
-    disabled: id === null,
+    // Con búsqueda el orden que se ve no es el guardado: no se reordenan los contenedores.
+    disabled: id === null || searching,
   });
 
   const setRef = (el: HTMLElement | null) => {
@@ -1072,6 +1261,8 @@ function GridContainerSection({
           draggedIds={draggedIds}
           onOpen={onOpen}
           sort={sort}
+          searching={searching}
+          selecting={selecting}
         />
       ) : (
         <div
@@ -1090,6 +1281,7 @@ function GridContainerSection({
 function GridView({
   items,
   groups,
+  blocks,
   shelves,
   onFocus,
   density,
@@ -1112,10 +1304,16 @@ function GridView({
   draggingItems,
   draggedIds,
   title,
+  selecting,
+  onSelectMode,
+  onDoneSelecting,
+  onMoveSelected,
 }: {
   items: VaultItem[];
-  /** Por contenedor ("Toda la casa"); `null` cuando se mira uno solo. */
+  /** Por contenedor ("Toda la casa"); `null` cuando se mira uno solo o hay bloques de búsqueda. */
   groups: { id: string | null; items: VaultItem[] }[] | null;
+  /** Con búsqueda: "En el título" y "En el elenco y otros datos". `null` = la vista de siempre. */
+  blocks: GridBlock[] | null;
   shelves: VaultShelf[];
   onFocus: (id: string) => void;
   density: Density;
@@ -1138,8 +1336,13 @@ function GridView({
   draggingItems: boolean;
   draggedIds: Set<string>;
   title: string;
+  selecting: boolean;
+  onSelectMode: () => void;
+  onDoneSelecting: () => void;
+  onMoveSelected: (shelfId: string | null) => void;
 }) {
   const manual = sort === "manual";
+  const searching = q.trim() !== "";
   const { t } = useI18n();
   const gridRef = useRef<HTMLElement>(null);
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
@@ -1149,13 +1352,13 @@ function GridView({
   }, [multiSelectedIds]);
 
   useEffect(() => {
-    if (multiSelectedIds.size === 0) return;
+    if (multiSelectedIds.size === 0 && !selecting) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onMultiSelect(new Set());
+      if (e.key === "Escape") onDoneSelecting();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [multiSelectedIds.size, onMultiSelect]);
+  }, [multiSelectedIds.size, selecting, onDoneSelecting]);
 
   function onPointerDown(e: React.PointerEvent<HTMLElement>) {
     if (e.button !== 0 || e.pointerType === "touch" || dragging) return;
@@ -1239,6 +1442,12 @@ function GridView({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {!selecting && (
+            <Button variant="outline" size="sm" onClick={onSelectMode} className="h-8">
+              <ListChecks />
+              {t.grid.select}
+            </Button>
+          )}
           <DensitySwitch density={density} onDensity={onDensity} />
           <SortSelect sort={sort} onSort={onSort} />
         </div>
@@ -1269,7 +1478,63 @@ function GridView({
       ) : (
         <ItemGridTooltip disabled={dragging || marquee !== null}>
           <SortableContext items={items.map((i) => i.id)} strategy={rectSortingStrategy}>
-            {groups ? (
+            {blocks ? (
+              <div className="grid gap-7">
+                {blocks.map((b) => {
+                  const count = b.groups ? b.groups.reduce((n, g) => n + g.items.length, 0) : b.items.length;
+                  return (
+                    <div key={b.label}>
+                      <h3 className="mb-3 flex items-center gap-2">
+                        <span className="tape -rotate-1 px-2.5 py-0.5 text-base">{b.label}</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">{t.grid.objects(count)}</span>
+                      </h3>
+                      {b.groups ? (
+                        <SortableContext items={b.groups.filter((g) => g.id !== null).map((g) => SORT_SHELF_PREFIX + g.id!)} strategy={verticalListSortingStrategy}>
+                          <div className="grid gap-7">
+                            {b.groups.map((g) => {
+                              const shelf = g.id ? shelves.find((s) => s.id === g.id) : undefined;
+                              return (
+                                <GridContainerSection
+                                  key={g.id ?? "none"}
+                                  id={g.id}
+                                  name={shelf?.name ?? t.rail.unplaced}
+                                  kind={shelf?.kind ?? null}
+                                  items={g.items}
+                                  density={density}
+                                  pendingDelete={pendingDelete}
+                                  selectedId={selectedId}
+                                  multiSelectedIds={multiSelectedIds}
+                                  draggedIds={draggedIds}
+                                  onOpen={onOpen}
+                                  onFocus={onFocus}
+                                  sort={sort}
+                                  draggingItems={draggingItems}
+                                  searching={searching}
+                                  selecting={selecting}
+                                />
+                              );
+                            })}
+                          </div>
+                        </SortableContext>
+                      ) : (
+                        <ItemList
+                          items={b.items}
+                          density={density}
+                          pendingDelete={pendingDelete}
+                          selectedId={selectedId}
+                          multiSelectedIds={multiSelectedIds}
+                          draggedIds={draggedIds}
+                          onOpen={onOpen}
+                          sort={sort}
+                          searching={searching}
+                          selecting={selecting}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : groups ? (
               <SortableContext items={sortableShelfIds} strategy={verticalListSortingStrategy}>
                 <div className="grid gap-7">
                   {groups.map((g) => {
@@ -1291,6 +1556,8 @@ function GridView({
                         onFocus={onFocus}
                         sort={sort}
                         draggingItems={draggingItems}
+                        searching={searching}
+                        selecting={selecting}
                       />
                     );
                   })}
@@ -1306,6 +1573,8 @@ function GridView({
                 draggedIds={draggedIds}
                 onOpen={onOpen}
                 sort={sort}
+                searching={searching}
+                selecting={selecting}
               />
             )}
           </SortableContext>
@@ -1321,6 +1590,38 @@ function GridView({
       <p className="mt-6 text-xs text-muted-foreground">
         {manual ? t.grid.hintManual : t.grid.hintSorted(t.sort[sort].toLowerCase(), t.sort.manual)}
       </p>
+      {selecting && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-kraft-dark bg-kraft px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
+            <span className="tape -rotate-1 px-2.5 py-0.5 text-sm">{t.grid.selectedCount(multiSelectedIds.size)}</span>
+            <span className="w-44">
+              <NativeSelect
+                value=""
+                aria-label={t.grid.moveTo}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v) onMoveSelected(v === "none" ? null : v);
+                }}
+                className="h-9 bg-card"
+              >
+                <option value="">{t.grid.moveTo}</option>
+                <option value="none">{t.rail.unplaced}</option>
+                {shelves.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </span>
+            <Button variant="outline" size="sm" className="h-9" onClick={() => onMultiSelect(new Set(items.map((i) => i.id)))}>
+              {t.grid.selectAll}
+            </Button>
+            <Button size="sm" className="ml-auto h-9" onClick={onDoneSelecting}>
+              {t.grid.done}
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -1342,6 +1643,8 @@ function ItemList({
   draggedIds,
   onOpen,
   sort,
+  searching,
+  selecting,
 }: {
   items: VaultItem[];
   density: Density;
@@ -1351,6 +1654,8 @@ function ItemList({
   draggedIds: Set<string>;
   onOpen: (i: VaultItem, e?: React.MouseEvent) => void;
   sort: SortKey;
+  searching: boolean;
+  selecting: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -1362,8 +1667,9 @@ function ItemList({
           onOpen={onOpen}
           striking={pendingDelete.has(item.id)}
           selected={selectedId === item.id || multiSelectedIds.has(item.id)}
+          marked={selecting && multiSelectedIds.has(item.id)}
           dimmed={draggedIds.has(item.id)}
-          sortable={sort === "manual"}
+          sortable={sort === "manual" && !searching}
           caption={captionFor(item, sort, t)}
           density={density}
         />

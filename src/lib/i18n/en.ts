@@ -110,9 +110,17 @@ const en: Messages = {
     dropHere: "Drop here to store in this container",
     selectedCount: (n: number) => `${n} selected`,
     clearSelection: "Clear selection",
+    select: "Select",
+    done: "Done",
+    selectAll: "All",
+    moveTo: "Move to…",
     noGenre: "No genre",
     noYear: "No year",
     dragInstructions: "To pick up an item, press space. Move it with the arrow keys and drop it with space. Escape cancels.",
+  },
+  search: {
+    inTitle: "In the title",
+    inData: "In the cast and other details",
   },
   stickers: {
     newTitle: "New sticker",

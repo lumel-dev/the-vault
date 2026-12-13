@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +18,7 @@ interface Props {
 
 export function AuthForm({ mode, action, signupEnabled }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
+  const [showPassword, setShowPassword] = useState(false);
   const isSignup = mode === "signup";
   const { t } = useI18n();
 
@@ -34,14 +36,26 @@ export function AuthForm({ mode, action, signupEnabled }: Props) {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="password">{t.auth.password}</Label>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete={isSignup ? "new-password" : "current-password"}
-          minLength={isSignup ? PASSWORD_MIN : undefined}
-          required
-        />
+        <div className="relative">
+          <Input
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete={isSignup ? "new-password" : "current-password"}
+            minLength={isSignup ? PASSWORD_MIN : undefined}
+            required
+            className="pr-9"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
+            aria-pressed={showPassword}
+            className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground"
+          >
+            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        </div>
       </div>
       {state?.error && (
         <p role="alert" className="text-sm text-destructive">

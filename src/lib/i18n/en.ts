@@ -44,6 +44,8 @@ const en: Messages = {
     name: "Name",
     email: "Email",
     password: "Password",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
     submitLogin: "Sign in",
     submitSignup: "Create account",
     haveAccount: "Already have an account?",

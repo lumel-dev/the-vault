@@ -49,6 +49,8 @@ const es = {
     name: "Nombre",
     email: "Email",
     password: "Contraseña",
+    showPassword: "Mostrar contraseña",
+    hidePassword: "Ocultar contraseña",
     submitLogin: "Entrar",
     submitSignup: "Crear cuenta",
     haveAccount: "¿Ya tenés cuenta?",

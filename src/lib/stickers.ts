@@ -6,8 +6,10 @@
  * Sin dependencias del server ni de React: lo usan las actions, la escena y la interfaz.
  */
 
+import { messages } from "./i18n";
 import type { Messages } from "./i18n";
 import { ITEM_TYPE_KEYS, type ItemType } from "./item-types";
+import { normalize } from "./search";
 
 export interface VaultSticker {
   id: string;
@@ -79,4 +81,33 @@ export function stickerFor(
       position: 999,
     }
   );
+}
+
+/** El nombre comparable: sin acentos, minúsculas ni espacios de más. */
+function nameKey(name: string): string {
+  return normalize(name).replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Los nombres con que puede llamarse un sticker al buscarle estante: el que le pusiste, o —en los
+ * de fábrica, que no tienen nombre propio— el del tipo en los dos idiomas, en singular y en plural
+ * ("Películas", "Película", "Movies", "Movie"), porque el nombre que se ve depende del idioma.
+ */
+function stickerNames(sticker: Pick<VaultSticker, "name" | "base">): string[] {
+  if (sticker.name) return [sticker.name];
+  const base = (ITEM_TYPE_KEYS as readonly string[]).includes(sticker.base) ? (sticker.base as ItemType) : "other";
+  return Object.values(messages).flatMap((m) => [m.types[base].plural, m.types[base].label]);
+}
+
+/**
+ * El estante que se llama como el sticker ("Películas" → el contenedor "peliculas"), o `null`. La
+ * comparación ignora acentos, mayúsculas y espacios de más; si hay dos con el mismo nombre gana el
+ * primero de la lista (el orden de la sidebar).
+ */
+export function shelfForSticker<T extends { id: string; name: string }>(
+  sticker: Pick<VaultSticker, "name" | "base">,
+  shelves: T[],
+): T | null {
+  const wanted = new Set(stickerNames(sticker).map(nameKey));
+  return shelves.find((s) => wanted.has(nameKey(s.name))) ?? null;
 }

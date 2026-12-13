@@ -23,6 +23,7 @@ import type { ActionResult } from "@/lib/action-result";
 import type { ResultsPage } from "@/lib/results-page";
 import { TypeIcon } from "./TypeIcon";
 import { findDuplicate } from "@/lib/duplicates";
+import { shelfForSticker } from "@/lib/stickers";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/client";
 import { useSeries } from "./SeriesContext";
@@ -35,6 +36,10 @@ interface Props {
   item?: VaultItem;
   /** El sticker con el que arranca (el del filtro activo); si no, el primero de películas. */
   defaultStickerId?: string;
+  /**
+   * El estante abierto en la sidebar (`undefined` = "Toda la casa": ahí el lugar lo decide el
+   * nombre del sticker; `null` = "Sin ubicar", que gana sobre el sticker).
+   */
   defaultShelfId?: string | null;
   /** Lo que ya hay: una temporada nueva de una serie va, de entrada, a donde están las otras. */
   items?: VaultItem[];
@@ -49,7 +54,10 @@ interface CoverRef {
   ref: string;
 }
 
-export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items = [], shelves, tmdbEnabled, onDone, onCancel }: Props) {
+/** De dónde salió el lugar: manda sobre los que vienen después (mano > hermanos > sidebar > sticker). */
+type PlaceFrom = "manual" | "siblings" | "sidebar" | "sticker" | "none";
+
+export function ItemForm({ item, defaultStickerId, defaultShelfId, items = [], shelves, tmdbEnabled, onDone, onCancel }: Props) {
   const editing = Boolean(item);
   const { stickers, of: stickerOf, label: stickerName } = useStickers();
   // El sticker manda: el tipo (catálogo, campos, forma) es su `base`.
@@ -62,9 +70,31 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
   const [description, setDescription] = useState(item?.description ?? "");
   const [brand, setBrand] = useState(item?.brand ?? "");
   const [model, setModel] = useState(item?.model ?? "");
-  const [shelfId, setShelfId] = useState<string | null>(item ? item.shelfId : defaultShelfId);
-  // Si el lugar lo eligió la persona, elegir un título del catálogo no lo cambia.
-  const [placeTouched, setPlaceTouched] = useState(false);
+  // El lugar arranca en el estante de la sidebar si hay uno elegido ("Sin ubicar" incluido); en
+  // "Toda la casa", en el estante que se llama como el sticker; si no, Sin ubicar.
+  const [shelfId, setShelfId] = useState<string | null>(() => {
+    if (item) return item.shelfId;
+    if (defaultShelfId !== undefined) return defaultShelfId;
+    return shelfForSticker(sticker, shelves)?.id ?? null;
+  });
+  const [placeFrom, setPlaceFrom] = useState<PlaceFrom>(() => {
+    if (item) return "manual";
+    if (defaultShelfId !== undefined) return "sidebar";
+    return shelfForSticker(sticker, shelves) ? "sticker" : "none";
+  });
+
+  /**
+   * Cambiar el sticker recalcula el lugar sólo si salió del sticker o quedó en nada: lo elegido a
+   * mano, el de la sidebar y el de los hermanos no se pisan.
+   */
+  function pickSticker(id: string) {
+    setStickerId(id);
+    const next = stickers.find((s) => s.id === id);
+    if (!next || editing || (placeFrom !== "sticker" && placeFrom !== "none")) return;
+    const match = shelfForSticker(next, shelves);
+    setShelfId(match?.id ?? null);
+    setPlaceFrom(match ? "sticker" : "none");
+  }
   // Lo nuevo arranca en DVD: es para lo que más se usa la app.
   const [attrs, setAttrs] = useState<Record<string, string>>(item?.attributes ?? { format: "DVD" });
   const [cover, setCover] = useState<CoverRef | null>(
@@ -106,12 +136,13 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
    * de la misma saga), va con ellos.
    */
   function placeLikeSiblings(externalId: string, sagaId: string | undefined, forType: string) {
-    if (editing || placeTouched) return;
+    if (editing || placeFrom === "manual") return;
     const siblings = items.filter((i) => i.externalId === externalId || (sagaId && i.type === "movie" && i.externalId && sagas.movies[i.externalId] === sagaId));
     if (!siblings.length) return;
     const season = (i: VaultItem) => Number(i.attributes.season) || 0;
     const last = siblings.reduce((a, b) => (season(b) > season(a) ? b : a));
     setShelfId(last.shelfId);
+    setPlaceFrom("siblings");
     // Y con el mismo sticker (si es del mismo tipo: "Anime" en vez de "Series").
     const theirs = stickerOf(last);
     if (theirs.id && theirs.base === forType) setStickerId(theirs.id);
@@ -151,7 +182,7 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
    */
   function choose(c: Chosen) {
     const changed = c.type !== type;
-    if (changed) setStickerId(stickers.find((s) => s.base === c.type)?.id ?? stickerId);
+    if (changed) pickSticker(stickers.find((s) => s.base === c.type)?.id ?? stickerId);
     setName(c.name);
     setAttrs((a) => (changed || c.replace ? { ...formatFor(c.type, a.format), ...c.attributes } : { ...a, ...c.attributes }));
     if (c.overview && (changed || !description.trim())) setDescription(c.overview);
@@ -290,10 +321,10 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
         </div>
 
         <div className="grid content-start gap-3.5">
-          {/* El estante no se elige: lo nuevo va al último estante con lugar del mueble. */}
+          {/* El lugar arranca en el estante de la sidebar o en el que se llama como el sticker. */}
           <div className="grid grid-cols-2 gap-3">
             <Field label={t.form.sticker} htmlFor="f-type">
-              <NativeSelect id="f-type" value={sticker.id} onChange={(e) => setStickerId(e.target.value)}>
+              <NativeSelect id="f-type" value={sticker.id} onChange={(e) => pickSticker(e.target.value)}>
                 {stickers.map((s) => (
                   <option key={s.id} value={s.id}>
                     {stickerName(s)}
@@ -307,7 +338,7 @@ export function ItemForm({ item, defaultStickerId, defaultShelfId = null, items 
                 value={shelfId ?? ""}
                 onChange={(e) => {
                   setShelfId(e.target.value || null);
-                  setPlaceTouched(true);
+                  setPlaceFrom("manual");
                 }}
               >
                 <option value="">{t.where.unplaced}</option>

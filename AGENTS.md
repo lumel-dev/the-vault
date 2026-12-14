@@ -315,15 +315,12 @@ Action"). Con un solo contenedor no hay forma soportada de mantener los ids viej
 
 - Coolify arma la imagen con el `Dockerfile` a partir de lo que hay en git. **Git no guarda carpetas
   vacías**: `public/` tiene que tener al menos un archivo (`robots.txt`) o el `COPY` del Dockerfile
-  falla. Antes de un cambio que toque el `Dockerfile` o las dependencias, construí la imagen como
-  Coolify, con `git archive HEAD | docker build -` (o `ldt docker check`).
-- **Este repo no tiene CI ni Dependabot, a propósito**: es un proyecto que nadie paga y no tiene
-  que gastar minutos de Actions ni generar PRs de dependencias. Lint, tipos, tests y build se
-  corren en local antes del push; las dependencias se suben a mano cuando se toca el repo.
-  **Node (Dockerfile) y pnpm (`packageManager`) sí van alineados con el resto de los repos**: si
-  no, `ldt tools sync` deja la máquina en otra versión y el repo deja de andar en local. Entran
-  en cada tanda de "Herramientas · subir …" y de bumps de Node, por commit directo a `main` con
-  `ldt docker check` antes.
+  falla. La CI construye la imagen con `git archive HEAD | docker build -` para detectar esto antes
+  del merge.
+- **Cada PR pasa por la CI** (lint, tipos, tests con Postgres, build e imagen Docker) y
+  **Dependabot** sube dependencias e imagen base, igual que en el resto de los repos. El repo es
+  público, así que Actions no gasta minutos de la org. El `packageManager` (pnpm) no lo sube
+  Dependabot: va en las tandas de "Herramientas · subir …".
 
 ## Migraciones
 

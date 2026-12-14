@@ -141,7 +141,8 @@ node scripts/icons.mjs  # regenera los íconos de la PWA (public/icons/) desde s
 ## Deploy
 
 Corre en un VPS con Coolify, a partir del `Dockerfile`, junto a un Postgres en el mismo VPS. Cada
-merge a `main` se despliega solo.
+merge a `main` se despliega solo, y antes cada PR pasa por la CI (lint, tipos, tests, build e
+imagen Docker).
 
 El monitor externo (UptimeRobot) pega a `/api/health`, que responde `ok` sin pedir login ni
 tocar la base: avisa si el proceso se cae, no si se cae la base. El `HEALTHCHECK` del `Dockerfile`

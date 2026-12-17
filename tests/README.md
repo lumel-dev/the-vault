@@ -31,7 +31,7 @@ En local, un contenedor descartable:
 docker run -d --name the-vault-tests -p 55438:5432 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=the_vault_test postgres:17
 pnpm test
-docker rm -f the-vault-tests
+docker rm -fv the-vault-tests
 ```
 
 **Nunca la base del `.env`**: `base.ts` fija `DATABASE_URL` antes de importar `@/lib/db` y corta

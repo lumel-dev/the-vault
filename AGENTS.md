@@ -17,7 +17,7 @@ Antes de dar algo por hecho: `pnpm lint`, `pnpm typecheck`, `pnpm test` con Post
 ## Stack
 
 Next 16 App Router (RSC + Server Actions, React Compiler) · React 19 · three.js + React Three Fiber
-+ drei · Drizzle + `postgres-js` · Auth.js v5 beta (Credentials, JWT, scrypt) · Zod 4 · Tailwind v4
++ drei · Drizzle + `pg` · Auth.js v5 beta (Credentials, JWT, scrypt) · Zod 4 · Tailwind v4
 · shadcn/ui estilo `base-nova` (Base UI, no Radix) · dnd-kit (`core` + `sortable`) · sonner.
 
 Claro y oscuro, sin `next-themes`: `src/lib/theme.ts` pone `data-theme` en `<html>` con un script

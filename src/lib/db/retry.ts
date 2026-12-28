@@ -12,6 +12,9 @@ const CONNECTION_CODES = new Set([
   "57P03",
 ]);
 
+/** Lo que tira `pg`, sin código, si vence la espera o la base corta la conexión antes de atender. */
+const CONNECTION_MESSAGES = /^(timeout exceeded when trying to connect|Connection terminated)/;
+
 /**
  * Si el error es porque la base no está disponible (y no, por ejemplo, una migración con SQL
  * inválido). Drizzle envuelve el error del driver en `cause`, y con IPv4 + IPv6 el driver tira un
@@ -21,6 +24,7 @@ export function isConnectionError(error: unknown, depth = 0): boolean {
   if (!error || typeof error !== "object" || depth > 5) return false;
   const { code, cause, errors } = error as { code?: unknown; cause?: unknown; errors?: unknown };
   if (typeof code === "string" && CONNECTION_CODES.has(code)) return true;
+  if (error instanceof Error && CONNECTION_MESSAGES.test(error.message)) return true;
   if (Array.isArray(errors) && errors.some((e) => isConnectionError(e, depth + 1))) return true;
   return isConnectionError(cause, depth + 1);
 }

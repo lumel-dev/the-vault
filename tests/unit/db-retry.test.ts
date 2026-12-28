@@ -32,6 +32,11 @@ describe("isConnectionError", () => {
     assert.equal(isConnectionError(Object.assign(new Error(), { code: "57P03" })), true);
   });
 
+  it("reconoce los errores de `pg` que no traen código", () => {
+    assert.equal(isConnectionError(new Error("Failed query", { cause: new Error("timeout exceeded when trying to connect") })), true);
+    assert.equal(isConnectionError(new Error("Connection terminated unexpectedly")), true);
+  });
+
   it("no confunde un error de SQL con la base caída", () => {
     assert.equal(isConnectionError(Object.assign(new Error("syntax"), { code: "42601" })), false);
     assert.equal(isConnectionError(new Error("x")), false);

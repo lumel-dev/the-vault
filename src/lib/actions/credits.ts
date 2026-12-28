@@ -22,8 +22,8 @@ export async function completeCredits(): Promise<ActionResult<{ done: number; re
   const userId = await requireUserId();
   if (!tmdbEnabled()) return { ok: true, data: { done: 0, remaining: 0 } };
 
-  const pending = () =>
-    db.execute<{ external_id: string; known: boolean }>(sql`
+  const pending = async () => {
+    const { rows } = await db.execute<{ external_id: string; known: boolean }>(sql`
       select distinct i.external_id, (c.external_id is not null) as known
       from items i
       left join tmdb_credits c on c.external_id = i.external_id
@@ -37,8 +37,10 @@ export async function completeCredits(): Promise<ActionResult<{ done: number; re
           or (i.type = 'series' and c.creator is not null and not (i.attributes ? 'creator'))
         )
     `);
+    return rows;
+  };
 
-  const batch = [...(await pending())].slice(0, BATCH);
+  const batch = (await pending()).slice(0, BATCH);
   let done = 0;
   for (const row of batch) {
     const externalId = row.external_id;

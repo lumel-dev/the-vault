@@ -243,7 +243,7 @@ describe("contador de inventario", { skip: sinBase }, () => {
     await nuevo("A");
     await nuevo("B");
     // El contador quedó en 2: lo que se cree después sigue desde ahí.
-    const [{ seq }] = (await db.execute(sql`select inventory_seq as seq from users where id = ${ana}`)) as unknown as { seq: number }[];
+    const { rows: [{ seq }] } = await db.execute<{ seq: number }>(sql`select inventory_seq as seq from users where id = ${ana}`);
     assert.equal(seq, 2);
     sesionComo(null);
   });

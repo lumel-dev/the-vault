@@ -156,7 +156,7 @@ dueño de la base, porque la primera migración crea las extensiones `pg_trgm` y
 
 | Variable | Momento | Para qué |
 |----------|---------|----------|
-| `DATABASE_URL` | Runtime | La base de producción. Sin ella el server no arranca |
+| `DATABASE_URL` | Runtime | La base de producción. Sin ella el server no arranca. Si la URL lleva `sslmode=require` o `prefer`, `pg` exige que Postgres tenga TLS con un certificado válido |
 | `AUTH_SECRET` | Runtime | Firma las sesiones. Si cambia, todos tienen que volver a entrar |
 | `SIGNUP_ENABLED` | Runtime | `true` abre `/registro`. Vacía, nadie puede crear cuentas: abrila para sumar a alguien y cerrala después |
 | `TMDB_API_TOKEN` | Runtime | El "API Read Access Token" de TMDB. Sin él no hay búsqueda ni tapas, y todo se carga a mano |
